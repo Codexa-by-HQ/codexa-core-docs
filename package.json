@@ -1,6 +1,6 @@
 {
   "name": "codexa-core-docs",
-  "version": "0.0.23",
+  "version": "1.0.0",
   "private": true,
   "description": "Documentation for the separately released Codexa HTTP, Core, Bus, OpenAPI, SDK, and CLI packages.",
   "author": "Codexa-by-HQ",
