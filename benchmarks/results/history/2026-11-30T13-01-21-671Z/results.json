@@ -1,0 +1,1001 @@
+{
+  "generatedAt": "2026-11-30T13:01:21.671Z",
+  "artifact": "Published jsr:@codexa/http@2.2.0",
+  "config": {
+    "connections": 50,
+    "duration": 10,
+    "warmup": 3,
+    "rounds": 3,
+    "pipelining": 1,
+    "serverWorkers": 1,
+    "routeCount": 1000,
+    "registeredRoutes": 1004,
+    "loadGenerator": "autocannon 7.15.0"
+  },
+  "env": {
+    "os": "Windows_NT 10.0.19045 (x64)",
+    "cpu": "Intel(R) Core(TM) i7-7500U CPU @ 2.70GHz",
+    "cores": 4,
+    "node": "26.13.0",
+    "deno": "deno 2.9.8 (long term support, release, x86_64-pc-windows-msvc)",
+    "powerPlan": "Power Scheme GUID: 381b4222-f694-41f0-9685-ff5bb260df2e  (Balanced)",
+    "timezone": "Asia/Karachi"
+  },
+  "provenance": {
+    "sourceHashes": {
+      "http/run.mjs": "55887c5bf0b47f18bf5ecb228f16083ae7094592e815d948d7502b239a2b0195",
+      "http/report.mjs": "c92a7f2e596a1ee1535cfd2a0d59b401d9fffc32e19c65e84028f8747402e3a8",
+      "http/server.ts": "7ff4c6b06ad35a64c6dc92da4f9f5c7eee73ed5802bb326211284ab2165721ed",
+      "http/deno.json": "b3d97b62e7e082a3e47236bc541949c3f67925442e75fd92b1ac4be3595c1c9c",
+      "http/deno.lock": "0bc9880a4a4400488aa3301604aacbb55fbaaa898cfdda0b0f084420b7003e23",
+      "workload.mjs": "fcf4271086a5378f06010196ecabd0d499c879ea025928b6f0fcd75d30e4ffa2",
+      "package.json": "f2605a63d43557e6318d1428eb12965a2801304939042ea1f91216eb4cf9c855",
+      "package-lock.json": "fdcc44c032a7750a769e19df5eb6be882b39dd1cc4745e89982d4df9e4c86627"
+    },
+    "registries": {
+      "http": {
+        "url": "https://jsr.io/@codexa/http/2.2.0_meta.json",
+        "sha256": "7ba41aada71164fe75f4f4773f2c4d47cf846135557ac0ca4177cf64bfa2d1b6",
+        "artifact": {
+          "url": "https://jsr.io/@codexa/http/2.2.0/dist/mod.mjs",
+          "sha256": "f7d9b727c6e5a60427a6cc953519760eab49bfb5c8991f4aa4a8105cf661b5da"
+        }
+      },
+      "hono": {
+        "url": "https://registry.npmjs.org/hono/4.13.13",
+        "sha256": "0d73b35a70b2782c7a50269fecff99c52f615f15999bc487fa59315b31efc56e"
+      }
+    },
+    "denoLock": {
+      "version": "5",
+      "specifiers": {
+        "jsr:@codexa/http@2.2.0": "2.2.0",
+        "jsr:@std/internal@^1.0.14": "1.0.14",
+        "jsr:@std/path@^1.1.6": "1.1.6",
+        "npm:hono@4.13.13": "4.13.13",
+        "npm:jetrouter@0.2": "0.2.0"
+      },
+      "jsr": {
+        "@codexa/http@2.2.0": {
+          "integrity": "7ba41aada71164fe75f4f4773f2c4d47cf846135557ac0ca4177cf64bfa2d1b6",
+          "dependencies": [
+            "jsr:@std/path",
+            "npm:jetrouter"
+          ]
+        },
+        "@std/internal@1.0.14": {
+          "integrity": "291516b3d4c35024d6ffbc0a9df5bf4c64116e05b50012cf846710152d2ffdf7"
+        },
+        "@std/path@1.1.6": {
+          "integrity": "c68485c2a4dfbb5ae3cc74fae4e8c4e5d874cf8a8ed12927917235c758b46cbe",
+          "dependencies": [
+            "jsr:@std/internal"
+          ]
+        }
+      },
+      "npm": {
+        "hono@4.13.13": {
+          "integrity": "sha512-CQ46U0ZkAGmbT/4UxdzzGJpacP2IeKgY4a5/tOI9AABbpOMfK739wfDXmv1usCk+3RkKj1hQy4/fjhiwa2xlrA=="
+        },
+        "jetrouter@0.2.0": {
+          "integrity": "sha512-KehnyAkBHcl+nG4GfChwkSjoW4wxUG231f/Un+zotv8MjKK/MbDuq2oVeeRXraaIz0hkya9HWVFDTAcpocnQ+A=="
+        }
+      },
+      "workspace": {
+        "dependencies": [
+          "jsr:@codexa/http@2.2.0",
+          "npm:hono@4.13.13"
+        ]
+      }
+    }
+  },
+  "endpoints": [
+    "GET /hello",
+    "GET /users/:id",
+    "GET varied deep routes (1,000 registrations)",
+    "POST JSON /users"
+  ],
+  "endpointKeys": [
+    "hello",
+    "user",
+    "deep",
+    "post"
+  ],
+  "results": [
+    {
+      "key": "codexa",
+      "label": "Codexa HTTP 2.2.0 / Deno",
+      "version": {
+        "@codexa/http": "2.2.0"
+      },
+      "runtime": "Deno 2.9.8",
+      "endpoints": {
+        "hello": {
+          "requestsPerSecAvg": 24954.33753049285,
+          "requestsPerSecMin": 18811.997175541284,
+          "requestsPerSecMax": 25498.317535751085,
+          "latencyAvgMs": 1.41,
+          "latencyP99Ms": 8,
+          "cvPercent": 13.131757202014095,
+          "clientWarningRuns": 0,
+          "samples": [
+            {
+              "valid": true,
+              "wallSeconds": 11.0186068,
+              "completedRequests": 207282,
+              "requestsPerSecAvg": 18811.997175541284,
+              "autocannonRequestsPerSecAvg": 18844.73,
+              "latencyAvgMs": 2.08,
+              "latencyP99Ms": 12,
+              "errors": 0,
+              "timeouts": 0,
+              "non2xx": 0,
+              "bodyValidation": {
+                "checkedResponses": 207282,
+                "wrongStatus": 0,
+                "wrongBody": 0
+              },
+              "clientCpuPercent": 68.77457502158984,
+              "clientCeilingSuspected": false,
+              "raw": "raw/codexa-1-hello.json"
+            },
+            {
+              "valid": true,
+              "wallSeconds": 10.0096426,
+              "completedRequests": 249784,
+              "requestsPerSecAvg": 24954.33753049285,
+              "autocannonRequestsPerSecAvg": 24982.4,
+              "latencyAvgMs": 1.41,
+              "latencyP99Ms": 8,
+              "errors": 0,
+              "timeouts": 0,
+              "non2xx": 0,
+              "bodyValidation": {
+                "checkedResponses": 249784,
+                "wrongStatus": 0,
+                "wrongBody": 0
+              },
+              "clientCpuPercent": 79.6132321447721,
+              "clientCeilingSuspected": false,
+              "raw": "raw/codexa-2-hello.json"
+            },
+            {
+              "valid": true,
+              "wallSeconds": 11.0051967,
+              "completedRequests": 280614,
+              "requestsPerSecAvg": 25498.317535751085,
+              "autocannonRequestsPerSecAvg": 25510.91,
+              "latencyAvgMs": 1.36,
+              "latencyP99Ms": 8,
+              "errors": 0,
+              "timeouts": 0,
+              "non2xx": 0,
+              "bodyValidation": {
+                "checkedResponses": 280614,
+                "wrongStatus": 0,
+                "wrongBody": 0
+              },
+              "clientCpuPercent": 83.06075983176203,
+              "clientCeilingSuspected": false,
+              "raw": "raw/codexa-3-hello.json"
+            }
+          ]
+        },
+        "user": {
+          "requestsPerSecAvg": 17362.818562052085,
+          "requestsPerSecMin": 10608.089506617029,
+          "requestsPerSecMax": 25767.093399656078,
+          "latencyAvgMs": 2.29,
+          "latencyP99Ms": 15,
+          "cvPercent": 34.61705949000721,
+          "clientWarningRuns": 0,
+          "samples": [
+            {
+              "valid": true,
+              "wallSeconds": 10.0255036,
+              "completedRequests": 174071,
+              "requestsPerSecAvg": 17362.818562052085,
+              "autocannonRequestsPerSecAvg": 17410.2,
+              "latencyAvgMs": 2.29,
+              "latencyP99Ms": 15,
+              "errors": 0,
+              "timeouts": 0,
+              "non2xx": 0,
+              "bodyValidation": {
+                "checkedResponses": 174071,
+                "wrongStatus": 0,
+                "wrongBody": 0
+              },
+              "clientCpuPercent": 66.24106144652923,
+              "clientCeilingSuspected": false,
+              "raw": "raw/codexa-1-user.json"
+            },
+            {
+              "valid": true,
+              "wallSeconds": 10.0224456,
+              "completedRequests": 106319,
+              "requestsPerSecAvg": 10608.089506617029,
+              "autocannonRequestsPerSecAvg": 10633.3,
+              "latencyAvgMs": 4.18,
+              "latencyP99Ms": 42,
+              "errors": 0,
+              "timeouts": 0,
+              "non2xx": 0,
+              "bodyValidation": {
+                "checkedResponses": 106319,
+                "wrongStatus": 0,
+                "wrongBody": 0
+              },
+              "clientCpuPercent": 53.46998341402821,
+              "clientCeilingSuspected": false,
+              "raw": "raw/codexa-2-user.json"
+            },
+            {
+              "valid": true,
+              "wallSeconds": 11.0070234,
+              "completedRequests": 283619,
+              "requestsPerSecAvg": 25767.093399656078,
+              "autocannonRequestsPerSecAvg": 25782.55,
+              "latencyAvgMs": 1.29,
+              "latencyP99Ms": 8,
+              "errors": 0,
+              "timeouts": 0,
+              "non2xx": 0,
+              "bodyValidation": {
+                "checkedResponses": 283619,
+                "wrongStatus": 0,
+                "wrongBody": 0
+              },
+              "clientCpuPercent": 80.6303364450011,
+              "clientCeilingSuspected": false,
+              "raw": "raw/codexa-3-user.json"
+            }
+          ]
+        },
+        "deep": {
+          "requestsPerSecAvg": 19125.45331195576,
+          "requestsPerSecMin": 9880.643770181094,
+          "requestsPerSecMax": 24529.56466682674,
+          "latencyAvgMs": 2.04,
+          "latencyP99Ms": 10,
+          "cvPercent": 33.89436507789475,
+          "clientWarningRuns": 0,
+          "samples": [
+            {
+              "valid": true,
+              "wallSeconds": 11.0455944,
+              "completedRequests": 211252,
+              "requestsPerSecAvg": 19125.45331195576,
+              "autocannonRequestsPerSecAvg": 19201.82,
+              "latencyAvgMs": 2.04,
+              "latencyP99Ms": 10,
+              "errors": 0,
+              "timeouts": 0,
+              "non2xx": 0,
+              "bodyValidation": {
+                "checkedResponses": 211252,
+                "wrongStatus": 0,
+                "wrongBody": 0
+              },
+              "clientCpuPercent": 69.74726502722207,
+              "clientCeilingSuspected": false,
+              "raw": "raw/codexa-1-deep.json"
+            },
+            {
+              "valid": true,
+              "wallSeconds": 11.0944188,
+              "completedRequests": 109620,
+              "requestsPerSecAvg": 9880.643770181094,
+              "autocannonRequestsPerSecAvg": 9966.73,
+              "latencyAvgMs": 4.52,
+              "latencyP99Ms": 32,
+              "errors": 0,
+              "timeouts": 0,
+              "non2xx": 0,
+              "bodyValidation": {
+                "checkedResponses": 109620,
+                "wrongStatus": 0,
+                "wrongBody": 0
+              },
+              "clientCpuPercent": 56.47884862612182,
+              "clientCeilingSuspected": false,
+              "raw": "raw/codexa-2-deep.json"
+            },
+            {
+              "valid": true,
+              "wallSeconds": 10.0376017,
+              "completedRequests": 246218,
+              "requestsPerSecAvg": 24529.56466682674,
+              "autocannonRequestsPerSecAvg": 24619.2,
+              "latencyAvgMs": 1.31,
+              "latencyP99Ms": 8,
+              "errors": 0,
+              "timeouts": 0,
+              "non2xx": 0,
+              "bodyValidation": {
+                "checkedResponses": 246218,
+                "wrongStatus": 0,
+                "wrongBody": 0
+              },
+              "clientCpuPercent": 80.93566812877225,
+              "clientCeilingSuspected": false,
+              "raw": "raw/codexa-3-deep.json"
+            }
+          ]
+        },
+        "post": {
+          "requestsPerSecAvg": 20993.65063571331,
+          "requestsPerSecMin": 18821.592362785806,
+          "requestsPerSecMax": 22129.17835681754,
+          "latencyAvgMs": 1.69,
+          "latencyP99Ms": 9,
+          "cvPercent": 6.645828857864374,
+          "clientWarningRuns": 0,
+          "samples": [
+            {
+              "valid": true,
+              "wallSeconds": 10.0264099,
+              "completedRequests": 188713,
+              "requestsPerSecAvg": 18821.592362785806,
+              "autocannonRequestsPerSecAvg": 18869.2,
+              "latencyAvgMs": 2.2,
+              "latencyP99Ms": 10,
+              "errors": 0,
+              "timeouts": 0,
+              "non2xx": 0,
+              "bodyValidation": {
+                "checkedResponses": 188713,
+                "wrongStatus": 0,
+                "wrongBody": 0
+              },
+              "clientCpuPercent": 69.34685564770297,
+              "clientCeilingSuspected": false,
+              "raw": "raw/codexa-1-post.json"
+            },
+            {
+              "valid": true,
+              "wallSeconds": 10.0079783,
+              "completedRequests": 210104,
+              "requestsPerSecAvg": 20993.65063571331,
+              "autocannonRequestsPerSecAvg": 21008,
+              "latencyAvgMs": 1.69,
+              "latencyP99Ms": 9,
+              "errors": 0,
+              "timeouts": 0,
+              "non2xx": 0,
+              "bodyValidation": {
+                "checkedResponses": 210104,
+                "wrongStatus": 0,
+                "wrongBody": 0
+              },
+              "clientCpuPercent": 76.80871969916242,
+              "clientCeilingSuspected": false,
+              "raw": "raw/codexa-2-post.json"
+            },
+            {
+              "valid": true,
+              "wallSeconds": 10.009138,
+              "completedRequests": 221494,
+              "requestsPerSecAvg": 22129.17835681754,
+              "autocannonRequestsPerSecAvg": 22150.4,
+              "latencyAvgMs": 1.63,
+              "latencyP99Ms": 8,
+              "errors": 0,
+              "timeouts": 0,
+              "non2xx": 0,
+              "bodyValidation": {
+                "checkedResponses": 221494,
+                "wrongStatus": 0,
+                "wrongBody": 0
+              },
+              "clientCpuPercent": 77.42924515577666,
+              "clientCeilingSuspected": false,
+              "raw": "raw/codexa-3-post.json"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "key": "hono",
+      "label": "Hono 4.13.13 / Deno",
+      "version": {
+        "hono": "4.13.13"
+      },
+      "runtime": "Deno 2.9.8",
+      "endpoints": {
+        "hello": {
+          "requestsPerSecAvg": 27944.20298116435,
+          "requestsPerSecMin": 7439.409047487334,
+          "requestsPerSecMax": 32602.17401317581,
+          "latencyAvgMs": 1.39,
+          "latencyP99Ms": 5,
+          "cvPercent": 48.233448915212506,
+          "clientWarningRuns": 2,
+          "samples": [
+            {
+              "valid": true,
+              "wallSeconds": 11.008115,
+              "completedRequests": 307613,
+              "requestsPerSecAvg": 27944.20298116435,
+              "autocannonRequestsPerSecAvg": 27964.37,
+              "latencyAvgMs": 1.39,
+              "latencyP99Ms": 5,
+              "errors": 0,
+              "timeouts": 0,
+              "non2xx": 0,
+              "bodyValidation": {
+                "checkedResponses": 307613,
+                "wrongStatus": 0,
+                "wrongBody": 0
+              },
+              "clientCpuPercent": 85.73674966149973,
+              "clientCeilingSuspected": true,
+              "raw": "raw/hono-1-hello.json"
+            },
+            {
+              "valid": true,
+              "wallSeconds": 11.0050023,
+              "completedRequests": 358787,
+              "requestsPerSecAvg": 32602.17401317581,
+              "autocannonRequestsPerSecAvg": 32618.19,
+              "latencyAvgMs": 1.13,
+              "latencyP99Ms": 3,
+              "errors": 0,
+              "timeouts": 0,
+              "non2xx": 0,
+              "bodyValidation": {
+                "checkedResponses": 358787,
+                "wrongStatus": 0,
+                "wrongBody": 0
+              },
+              "clientCpuPercent": 95.69284687927781,
+              "clientCeilingSuspected": true,
+              "raw": "raw/hono-2-hello.json"
+            },
+            {
+              "valid": true,
+              "wallSeconds": 10.0966353,
+              "completedRequests": 75113,
+              "requestsPerSecAvg": 7439.409047487334,
+              "autocannonRequestsPerSecAvg": 7510.7,
+              "latencyAvgMs": 6.19,
+              "latencyP99Ms": 57,
+              "errors": 0,
+              "timeouts": 0,
+              "non2xx": 0,
+              "bodyValidation": {
+                "checkedResponses": 75113,
+                "wrongStatus": 0,
+                "wrongBody": 0
+              },
+              "clientCpuPercent": 46.57987399029853,
+              "clientCeilingSuspected": false,
+              "raw": "raw/hono-3-hello.json"
+            }
+          ]
+        },
+        "user": {
+          "requestsPerSecAvg": 17522.160757744863,
+          "requestsPerSecMin": 14058.703786534727,
+          "requestsPerSecMax": 32843.71230477977,
+          "latencyAvgMs": 2.41,
+          "latencyP99Ms": 16,
+          "cvPercent": 38.009067263714954,
+          "clientWarningRuns": 1,
+          "samples": [
+            {
+              "valid": true,
+              "wallSeconds": 10.0772389,
+              "completedRequests": 176575,
+              "requestsPerSecAvg": 17522.160757744863,
+              "autocannonRequestsPerSecAvg": 17656.6,
+              "latencyAvgMs": 2.41,
+              "latencyP99Ms": 16,
+              "errors": 0,
+              "timeouts": 0,
+              "non2xx": 0,
+              "bodyValidation": {
+                "checkedResponses": 176575,
+                "wrongStatus": 0,
+                "wrongBody": 0
+              },
+              "clientCpuPercent": 70.24741668077354,
+              "clientCeilingSuspected": false,
+              "raw": "raw/hono-1-user.json"
+            },
+            {
+              "valid": true,
+              "wallSeconds": 10.0104701,
+              "completedRequests": 328781,
+              "requestsPerSecAvg": 32843.71230477977,
+              "autocannonRequestsPerSecAvg": 32880,
+              "latencyAvgMs": 1.12,
+              "latencyP99Ms": 3,
+              "errors": 0,
+              "timeouts": 0,
+              "non2xx": 0,
+              "bodyValidation": {
+                "checkedResponses": 328781,
+                "wrongStatus": 0,
+                "wrongBody": 0
+              },
+              "clientCpuPercent": 97.39802329562926,
+              "clientCeilingSuspected": true,
+              "raw": "raw/hono-2-user.json"
+            },
+            {
+              "valid": true,
+              "wallSeconds": 10.0394035,
+              "completedRequests": 141141,
+              "requestsPerSecAvg": 14058.703786534727,
+              "autocannonRequestsPerSecAvg": 14115,
+              "latencyAvgMs": 3.1,
+              "latencyP99Ms": 25,
+              "errors": 0,
+              "timeouts": 0,
+              "non2xx": 0,
+              "bodyValidation": {
+                "checkedResponses": 141141,
+                "wrongStatus": 0,
+                "wrongBody": 0
+              },
+              "clientCpuPercent": 66.13938766381887,
+              "clientCeilingSuspected": false,
+              "raw": "raw/hono-3-user.json"
+            }
+          ]
+        },
+        "deep": {
+          "requestsPerSecAvg": 29065.529120074378,
+          "requestsPerSecMin": 27632.144297702962,
+          "requestsPerSecMax": 29173.519486550114,
+          "latencyAvgMs": 1.28,
+          "latencyP99Ms": 4,
+          "cvPercent": 2.454405136177686,
+          "clientWarningRuns": 0,
+          "samples": [
+            {
+              "valid": true,
+              "wallSeconds": 11.0385398,
+              "completedRequests": 320841,
+              "requestsPerSecAvg": 29065.529120074378,
+              "autocannonRequestsPerSecAvg": 29170.19,
+              "latencyAvgMs": 1.28,
+              "latencyP99Ms": 4,
+              "errors": 0,
+              "timeouts": 0,
+              "non2xx": 0,
+              "bodyValidation": {
+                "checkedResponses": 320841,
+                "wrongStatus": 0,
+                "wrongBody": 0
+              },
+              "clientCpuPercent": 79.55762409807137,
+              "clientCeilingSuspected": false,
+              "raw": "raw/hono-1-deep.json"
+            },
+            {
+              "valid": true,
+              "wallSeconds": 11.0397376,
+              "completedRequests": 322068,
+              "requestsPerSecAvg": 29173.519486550114,
+              "autocannonRequestsPerSecAvg": 29279.28,
+              "latencyAvgMs": 1.25,
+              "latencyP99Ms": 3,
+              "errors": 0,
+              "timeouts": 0,
+              "non2xx": 0,
+              "bodyValidation": {
+                "checkedResponses": 322068,
+                "wrongStatus": 0,
+                "wrongBody": 0
+              },
+              "clientCpuPercent": 84.63969288545408,
+              "clientCeilingSuspected": false,
+              "raw": "raw/hono-2-deep.json"
+            },
+            {
+              "valid": true,
+              "wallSeconds": 11.0378694,
+              "completedRequests": 305000,
+              "requestsPerSecAvg": 27632.144297702962,
+              "autocannonRequestsPerSecAvg": 27725.28,
+              "latencyAvgMs": 1.41,
+              "latencyP99Ms": 6,
+              "errors": 0,
+              "timeouts": 0,
+              "non2xx": 0,
+              "bodyValidation": {
+                "checkedResponses": 305000,
+                "wrongStatus": 0,
+                "wrongBody": 0
+              },
+              "clientCpuPercent": 81.95422207115442,
+              "clientCeilingSuspected": false,
+              "raw": "raw/hono-3-deep.json"
+            }
+          ]
+        },
+        "post": {
+          "requestsPerSecAvg": 21292.056087480945,
+          "requestsPerSecMin": 11416.948513854033,
+          "requestsPerSecMax": 24948.613255900647,
+          "latencyAvgMs": 1.77,
+          "latencyP99Ms": 7,
+          "cvPercent": 29.738059076447833,
+          "clientWarningRuns": 0,
+          "samples": [
+            {
+              "valid": true,
+              "wallSeconds": 11.0072977,
+              "completedRequests": 234368,
+              "requestsPerSecAvg": 21292.056087480945,
+              "autocannonRequestsPerSecAvg": 21306.55,
+              "latencyAvgMs": 1.77,
+              "latencyP99Ms": 7,
+              "errors": 0,
+              "timeouts": 0,
+              "non2xx": 0,
+              "bodyValidation": {
+                "checkedResponses": 234368,
+                "wrongStatus": 0,
+                "wrongBody": 0
+              },
+              "clientCpuPercent": 76.65823374614462,
+              "clientCeilingSuspected": false,
+              "raw": "raw/hono-1-post.json"
+            },
+            {
+              "valid": true,
+              "wallSeconds": 11.0065837,
+              "completedRequests": 274599,
+              "requestsPerSecAvg": 24948.613255900647,
+              "autocannonRequestsPerSecAvg": 24964.73,
+              "latencyAvgMs": 1.45,
+              "latencyP99Ms": 6,
+              "errors": 0,
+              "timeouts": 0,
+              "non2xx": 0,
+              "bodyValidation": {
+                "checkedResponses": 274599,
+                "wrongStatus": 0,
+                "wrongBody": 0
+              },
+              "clientCpuPercent": 78.37127518505127,
+              "clientCeilingSuspected": false,
+              "raw": "raw/hono-2-post.json"
+            },
+            {
+              "valid": true,
+              "wallSeconds": 10.0120448,
+              "completedRequests": 114307,
+              "requestsPerSecAvg": 11416.948513854033,
+              "autocannonRequestsPerSecAvg": 11432.2,
+              "latencyAvgMs": 3.91,
+              "latencyP99Ms": 29,
+              "errors": 0,
+              "timeouts": 0,
+              "non2xx": 0,
+              "bodyValidation": {
+                "checkedResponses": 114307,
+                "wrongStatus": 0,
+                "wrongBody": 0
+              },
+              "clientCpuPercent": 58.19989938518852,
+              "clientCeilingSuspected": false,
+              "raw": "raw/hono-3-post.json"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "key": "deno",
+      "label": "Plain Deno with manual matching",
+      "version": {},
+      "runtime": "Deno 2.9.8",
+      "endpoints": {
+        "hello": {
+          "requestsPerSecAvg": 36425.22851698533,
+          "requestsPerSecMin": 32266.335472308,
+          "requestsPerSecMax": 39279.88417772884,
+          "latencyAvgMs": 1.04,
+          "latencyP99Ms": 2,
+          "cvPercent": 8.00134986776766,
+          "clientWarningRuns": 3,
+          "samples": [
+            {
+              "valid": true,
+              "wallSeconds": 10.0101544,
+              "completedRequests": 322991,
+              "requestsPerSecAvg": 32266.335472308,
+              "autocannonRequestsPerSecAvg": 32303.2,
+              "latencyAvgMs": 1.15,
+              "latencyP99Ms": 3,
+              "errors": 0,
+              "timeouts": 0,
+              "non2xx": 0,
+              "bodyValidation": {
+                "checkedResponses": 322991,
+                "wrongStatus": 0,
+                "wrongBody": 0
+              },
+              "clientCpuPercent": 93.81473676370068,
+              "clientCeilingSuspected": true,
+              "raw": "raw/deno-1-hello.json"
+            },
+            {
+              "valid": true,
+              "wallSeconds": 10.0080234,
+              "completedRequests": 393114,
+              "requestsPerSecAvg": 39279.88417772884,
+              "autocannonRequestsPerSecAvg": 39318.4,
+              "latencyAvgMs": 0.87,
+              "latencyP99Ms": 2,
+              "errors": 0,
+              "timeouts": 0,
+              "non2xx": 0,
+              "bodyValidation": {
+                "checkedResponses": 393114,
+                "wrongStatus": 0,
+                "wrongBody": 0
+              },
+              "clientCpuPercent": 99.91983032333836,
+              "clientCeilingSuspected": true,
+              "raw": "raw/deno-2-hello.json"
+            },
+            {
+              "valid": true,
+              "wallSeconds": 10.0080635,
+              "completedRequests": 364546,
+              "requestsPerSecAvg": 36425.22851698533,
+              "autocannonRequestsPerSecAvg": 36454.4,
+              "latencyAvgMs": 1.04,
+              "latencyP99Ms": 2,
+              "errors": 0,
+              "timeouts": 0,
+              "non2xx": 0,
+              "bodyValidation": {
+                "checkedResponses": 364546,
+                "wrongStatus": 0,
+                "wrongBody": 0
+              },
+              "clientCpuPercent": 98.83030818099824,
+              "clientCeilingSuspected": true,
+              "raw": "raw/deno-3-hello.json"
+            }
+          ]
+        },
+        "user": {
+          "requestsPerSecAvg": 34291.024821188235,
+          "requestsPerSecMin": 32659.12952614585,
+          "requestsPerSecMax": 38212.852643103266,
+          "latencyAvgMs": 1.06,
+          "latencyP99Ms": 2,
+          "cvPercent": 6.648698089378665,
+          "clientWarningRuns": 3,
+          "samples": [
+            {
+              "valid": true,
+              "wallSeconds": 11.0085604,
+              "completedRequests": 359530,
+              "requestsPerSecAvg": 32659.12952614585,
+              "autocannonRequestsPerSecAvg": 32680.73,
+              "latencyAvgMs": 1.14,
+              "latencyP99Ms": 3,
+              "errors": 0,
+              "timeouts": 0,
+              "non2xx": 0,
+              "bodyValidation": {
+                "checkedResponses": 359530,
+                "wrongStatus": 0,
+                "wrongBody": 0
+              },
+              "clientCpuPercent": 95.52566019440653,
+              "clientCeilingSuspected": true,
+              "raw": "raw/deno-1-user.json"
+            },
+            {
+              "valid": true,
+              "wallSeconds": 10.011366,
+              "completedRequests": 343300,
+              "requestsPerSecAvg": 34291.024821188235,
+              "autocannonRequestsPerSecAvg": 34332.81,
+              "latencyAvgMs": 1.06,
+              "latencyP99Ms": 2,
+              "errors": 0,
+              "timeouts": 0,
+              "non2xx": 0,
+              "bodyValidation": {
+                "checkedResponses": 343300,
+                "wrongStatus": 0,
+                "wrongBody": 0
+              },
+              "clientCpuPercent": 99.41700263480526,
+              "clientCeilingSuspected": true,
+              "raw": "raw/deno-2-user.json"
+            },
+            {
+              "valid": true,
+              "wallSeconds": 10.0086744,
+              "completedRequests": 382460,
+              "requestsPerSecAvg": 38212.852643103266,
+              "autocannonRequestsPerSecAvg": 38243.2,
+              "latencyAvgMs": 0.93,
+              "latencyP99Ms": 2,
+              "errors": 0,
+              "timeouts": 0,
+              "non2xx": 0,
+              "bodyValidation": {
+                "checkedResponses": 382460,
+                "wrongStatus": 0,
+                "wrongBody": 0
+              },
+              "clientCpuPercent": 99.91333118000122,
+              "clientCeilingSuspected": true,
+              "raw": "raw/deno-3-user.json"
+            }
+          ]
+        },
+        "deep": {
+          "requestsPerSecAvg": 36915.09419763667,
+          "requestsPerSecMin": 20137.78626393675,
+          "requestsPerSecMax": 39757.10018586869,
+          "latencyAvgMs": 0.96,
+          "latencyP99Ms": 3,
+          "cvPercent": 26.826375701130903,
+          "clientWarningRuns": 2,
+          "samples": [
+            {
+              "valid": true,
+              "wallSeconds": 10.074444,
+              "completedRequests": 202877,
+              "requestsPerSecAvg": 20137.78626393675,
+              "autocannonRequestsPerSecAvg": 20287.2,
+              "latencyAvgMs": 2.03,
+              "latencyP99Ms": 16,
+              "errors": 0,
+              "timeouts": 0,
+              "non2xx": 0,
+              "bodyValidation": {
+                "checkedResponses": 202877,
+                "wrongStatus": 0,
+                "wrongBody": 0
+              },
+              "clientCpuPercent": 74.59468730979098,
+              "clientCeilingSuspected": false,
+              "raw": "raw/deno-1-deep.json"
+            },
+            {
+              "valid": true,
+              "wallSeconds": 10.0395247,
+              "completedRequests": 370610,
+              "requestsPerSecAvg": 36915.09419763667,
+              "autocannonRequestsPerSecAvg": 37063.2,
+              "latencyAvgMs": 0.96,
+              "latencyP99Ms": 3,
+              "errors": 0,
+              "timeouts": 0,
+              "non2xx": 0,
+              "bodyValidation": {
+                "checkedResponses": 370610,
+                "wrongStatus": 0,
+                "wrongBody": 0
+              },
+              "clientCpuPercent": 98.20186009403415,
+              "clientCeilingSuspected": true,
+              "raw": "raw/deno-2-deep.json"
+            },
+            {
+              "valid": true,
+              "wallSeconds": 11.0387075,
+              "completedRequests": 438867,
+              "requestsPerSecAvg": 39757.10018586869,
+              "autocannonRequestsPerSecAvg": 39893.82,
+              "latencyAvgMs": 0.76,
+              "latencyP99Ms": 2,
+              "errors": 0,
+              "timeouts": 0,
+              "non2xx": 0,
+              "bodyValidation": {
+                "checkedResponses": 438867,
+                "wrongStatus": 0,
+                "wrongBody": 0
+              },
+              "clientCpuPercent": 100.4918374728201,
+              "clientCeilingSuspected": true,
+              "raw": "raw/deno-3-deep.json"
+            }
+          ]
+        },
+        "post": {
+          "requestsPerSecAvg": 30354.319874070985,
+          "requestsPerSecMin": 29889.863177298048,
+          "requestsPerSecMax": 33386.157078024466,
+          "latencyAvgMs": 1.23,
+          "latencyP99Ms": 4,
+          "cvPercent": 4.967410013521431,
+          "clientWarningRuns": 3,
+          "samples": [
+            {
+              "valid": true,
+              "wallSeconds": 11.0095038,
+              "completedRequests": 334186,
+              "requestsPerSecAvg": 30354.319874070985,
+              "autocannonRequestsPerSecAvg": 30380.37,
+              "latencyAvgMs": 1.23,
+              "latencyP99Ms": 4,
+              "errors": 0,
+              "timeouts": 0,
+              "non2xx": 0,
+              "bodyValidation": {
+                "checkedResponses": 334186,
+                "wrongStatus": 0,
+                "wrongBody": 0
+              },
+              "clientCpuPercent": 86.4344131476661,
+              "clientCeilingSuspected": true,
+              "raw": "raw/deno-1-post.json"
+            },
+            {
+              "valid": true,
+              "wallSeconds": 10.0094135,
+              "completedRequests": 299180,
+              "requestsPerSecAvg": 29889.863177298048,
+              "autocannonRequestsPerSecAvg": 29920.2,
+              "latencyAvgMs": 1.27,
+              "latencyP99Ms": 4,
+              "errors": 0,
+              "timeouts": 0,
+              "non2xx": 0,
+              "bodyValidation": {
+                "checkedResponses": 299180,
+                "wrongStatus": 0,
+                "wrongBody": 0
+              },
+              "clientCpuPercent": 88.66653375844648,
+              "clientCeilingSuspected": true,
+              "raw": "raw/deno-2-post.json"
+            },
+            {
+              "valid": true,
+              "wallSeconds": 11.007676,
+              "completedRequests": 367504,
+              "requestsPerSecAvg": 33386.157078024466,
+              "autocannonRequestsPerSecAvg": 33409.46,
+              "latencyAvgMs": 1.13,
+              "latencyP99Ms": 3,
+              "errors": 0,
+              "timeouts": 0,
+              "non2xx": 0,
+              "bodyValidation": {
+                "checkedResponses": 367504,
+                "wrongStatus": 0,
+                "wrongBody": 0
+              },
+              "clientCpuPercent": 90.56407546879105,
+              "clientCeilingSuspected": true,
+              "raw": "raw/deno-3-post.json"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "audit": {
+    "passed": true,
+    "sourceUnchanged": true,
+    "samples": 36,
+    "totalRequests": 9627448,
+    "clientWarningSamples": 14
+  },
+  "limitations": [
+    "Client and server share one developer machine. These results do not establish production capacity or a universal ranking.",
+    "All targets use the same Deno runtime. The raw Deno baseline uses hand-written matching rather than registering a general-purpose route table.",
+    "Each framework registers 1004 application definitions. A separate information route is not part of the timed workloads.",
+    "Rates are medians of completed responses divided by measured wall time. Displayed p99 is the median of round p99 values, not a pooled histogram.",
+    "POST includes JSON parsing and shared field checks. There is no database, authentication, middleware, schema library, or response cache.",
+    "Client CPU at or above 85 percent of one logical core is flagged as a possible load-generator ceiling."
+  ]
+}

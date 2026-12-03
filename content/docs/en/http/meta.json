@@ -5,6 +5,7 @@
     "overview",
     "plugins",
     "typed-config-and-services",
+    "request-context",
     "middleware",
     "routers",
     "versioned-routes",

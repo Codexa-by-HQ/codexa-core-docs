@@ -1,56 +1,93 @@
 ---
-title: "Benchmarks"
-description: "The JetRouter-based Codexa Core build compared with Express, Oak, Fastify, Hono, NestJS, and Thunder."
+title: "Codexa HTTP Benchmarks"
+description: "Compare Codexa HTTP on Deno and Bun with NestJS, Fastify, and Express on Node.js using measured workloads and downloadable evidence."
 icon: "Gauge"
 ---
 
 import { BenchmarkChart, BenchmarkMeta } from '@/components/benchmark-chart';
 
-This run compares the local generated Codexa Core build using JetRouter with **Express, Oak, Fastify, Hono, NestJS, and Thunder**. Codexa uses Deno; Express, Fastify, and NestJS use Node; Oak, Hono, and Thunder use Deno. These are complete HTTP stack measurements, including runtime overhead.
+Compare five HTTP stacks using the measured workloads below.
 
-<BenchmarkChart />
+<BenchmarkChart compact endpointOrder={['user', 'hello', 'deep', 'post']} />
+
+Median responses/s. Local measurements vary. The report includes latency and run ranges.
 
 <BenchmarkMeta />
 
-[Download the audited JSON](/benchmarks/results.json) · [Read the complete report](/benchmarks/results.md) · [Download raw evidence](/benchmarks/evidence-2026-10-20.zip)
+[Download the results](/benchmarks/results.json), [read the report](/benchmarks/results.md), or download the [run evidence](/benchmarks/evidence-2026-12-01.zip). The evidence includes every measured sample, server logs, source snapshots, and dependency records.
 
-## What was measured
+## Compared targets
 
-Every framework registers the same 1,004 definitions. The four workloads are a static JSON response at `GET /hello`, parameters at `GET /users/:id`, JSON parsing and common Zod validation at `POST /users`, and 64 varied paths drawn from 1,000 deeply nested parameterized routes. POST responses use the same deterministic ID and return status 201.
+| Target | Runtime | Server integration |
+| --- | --- | --- |
+| Codexa HTTP 2.2.0 | Deno | `Deno.serve` with `app.dispatch` |
+| Codexa HTTP 2.2.0 | Bun | `Bun.serve` with `app.dispatch` |
+| NestJS 12.6.3 with Express 5.3.0 | Node.js | Nest controllers through `ExpressAdapter` |
+| Fastify 5.12.7 | Node.js | Fastify routes and server |
+| Express 5.3.0 | Node.js | Express routes and server |
 
-Thunder runs its unmodified file-discovery and hook dispatcher with named router registrations, following its [official routing documentation](https://thunder.huruftech.com/docs/routes). The exact source revision is recorded with the results. Optional database startup is excluded for every framework. NestJS uses real controllers with its Express adapter and standard response handling. Fastify uses the common Zod schema without an additional compiled response schema.
+Codexa uses the published `@codexa/http@2.2.0` release and JetRouter 0.2.0. Deno imports the JSR artifact. Bun imports JSR's npm compatibility package. The runner checks that the implementations match after rewriting dependency import paths.
 
-The raw Deno entry uses manual matching. A second, identical raw Deno entry is measured separately to detect run-order and machine variation; its control results are retained in the raw report rather than displayed as another framework.
+NestJS processes requests through its controller and response pipeline. Express and NestJS use the same Express release and JSON parser. Both disable ETag generation and the `X-Powered-By` header. Fastify uses its JSON parser and response serialization.
+
+These are complete stack comparisons. A difference cannot be attributed to the framework alone because the runtimes and adapters differ.
+
+## Workloads
+
+Every target registers 1,004 application route definitions and one information endpoint. The information endpoint is used only during setup.
+
+| Workload | Operation |
+| --- | --- |
+| Static JSON | `GET /hello` returns `{"ok":true}` |
+| Route parameter | `GET /users/:id` returns the captured ID |
+| Deep routes | 64 varied paths across 1,000 patterns, each capturing three parameters |
+| JSON request | `POST /users` parses JSON, checks name and email, and returns a deterministic record with status `201` |
+
+All targets use the same payload and field-check functions. The suite adds no database, authentication, custom application middleware, schema library, or response cache.
 
 ## Methodology
 
-- **Load**: autocannon 8.0.0, 50 connections, pipelining 1, 3 seconds discarded warmup followed by 10 seconds measured per workload.
-- **Repetition**: three rounds with fresh server processes and rotated framework and workload order. Only one tested server runs at a time.
-- **Correctness**: exact response bodies and statuses are validated during load. Preflight checks also cover static/parameter overlap, missing routes, malformed JSON, and invalid body data. Response totals must agree with per-path and per-second counters.
-- **Reporting**: rates are medians of completed responses divided by measured wall seconds. Each row shows the run range and coefficient of variation. Displayed p99 is the median of three per-run p99 values, not a pooled latency percentile.
-- **Provenance**: npm and Deno lockfiles pin dependencies. The result records source hashes and verifies that Core, the generated package, and benchmark inputs stayed unchanged during measurement.
+1. Start one fresh server process for the selected target and round.
+2. Complete 71 preflight checks, including measured paths, static-versus-parameter routing, invalid JSON, invalid fields, and a missing route.
+3. Warm each workload for five seconds and discard those timing results.
+4. Measure for a requested 15 seconds using autocannon 7.15.0, 50 connections, and HTTP/1.1 pipelining of 1.
+5. Repeat across three rounds, rotating target and workload order.
 
-## How to interpret this
+Warmup and measured responses are checked for exact status and body. The validated response count must equal autocannon's completed count. Transport errors, timeouts, mismatches, incomplete rounds, or changed benchmark inputs prevent a new current result.
 
-**108 timed samples and 22,252,810 responses passed the status, body, and counter audits.** The client CPU warning threshold was crossed in **68 of 108 samples**, so the faster entries may be limited by the load generator.
+Server startup, dependency downloads, and matcher compilation happen before measurement. The suite retains registry metadata, published artifacts, dependency lockfiles, source hashes, and raw counters. It does not build or modify a framework checkout.
 
-Client and server share a developer machine. The raw report flags samples where load-generator CPU exceeds 85% of one core and shows drift between identical controls. Close differences can be noise; the chart establishes neither a universal framework ranking nor maximum production capacity. Repeat on deployment hardware with a separate load-generator machine for capacity decisions.
+## Interpret the results
 
-This is a **local build with JetRouter**, not a measurement of the currently published JSR release. The historical September 7 results for Codexa Core 1.0.7 are preserved byte-for-byte under `benchmarks/results/history/2026-09-07/`. [Download the historical JSON](/benchmarks/history/2026-09-07/results.json) or [read the original report](/benchmarks/history/2026-09-07/results.md). They used three route definitions, different dependency versions, and a different runtime version. Comparing those figures with this larger workload does not isolate the effect of replacing the routing engine.
+Throughput is the median of each round's completed responses divided by its measured wall time. Wall time includes client setup and request completion, so it can exceed the requested 15 seconds. The report includes the lowest and highest round rates.
 
-## Reproducing this
+The report's CV is the standard deviation of round throughput divided by its mean, expressed as a percentage. Higher values indicate more variation. Its p99 is the median of the three round p99 values, not a percentile from pooled latency histograms.
 
-The reproducible harness lives in the Core repository at `benchmarks/http/`. Run the following from the Core project:
+Client and server share a developer machine. Client CPU usage of at least 85% of one logical core is flagged as a possible load-generator limit. Background activity, scheduling, and CPU power management can affect the measurements.
+
+The correctness audit does not certify statistical stability. Inspect ranges and warnings before comparing close values. Repeat on deployment hardware with a separate load-generator machine before making capacity decisions.
+
+Earlier Core benchmarks and the earlier Deno-only comparison remain historical records. Different artifacts, runtimes, or workloads do not form a controlled before-and-after comparison.
+
+## Reproduce the run
+
+Use the workspace's `benchmarks` directory. Install Node.js, Deno, and Bun, then run:
 
 ```sh
-deno task build
-cd benchmarks/http
-npm ci --ignore-scripts
-npm run prepare
-node --test report.test.mjs
-npm run validate
-node run.mjs --rounds=3 --warmup=3 --duration=10 --connections=50
-node report.mjs results/http-YYYY-MM-DDTHH-MM-SS-SSSZ
+npm ci --ignore-scripts --no-audit --no-fund
+npm run bench:prepare
+npm run bench:validate
+npm run bench -- --rounds=3 --warmup=5 --duration=15 --connections=50
 ```
 
-The timestamped run directory contains raw samples, latency data, request manifests, validation counters, and server logs. The audited summary is copied to `benchmarks/results/results.json` and `results.md` in Core and this documentation project; the chart reads the same JSON from `src/data/benchmark-results.json`.
+`DENO_BIN` and `BUN_BIN` can select runtime executables. The environment panel records the measured versions. A different runtime version is a separate experiment.
+
+Run the suite while other builds, tests, SDK generation, and load generators are idle. Deno uses a local cache and frozen lockfile. npm dependencies are recorded in `package-lock.json`.
+
+Each run writes a timestamped `results/http-...` directory. Only a complete measured run with at least three rounds updates `results/latest-http.json`. Validation, interrupted runs, and short smoke runs do not replace published results.
+
+## Update the documentation data
+
+Run `npm run benchmarks:sync` from the documentation project after a completed run. It copies the audited summary and report into the stored snapshot and public downloads. The chart reads that summary.
+
+A standalone documentation checkout builds from its stored snapshot. Previous snapshots remain under `benchmarks/results/history`.

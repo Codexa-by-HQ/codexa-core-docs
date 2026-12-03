@@ -1,12 +1,14 @@
 ---
 title: "WebSockets"
-description: "There is no dedicated WebSocket API. A route handler upgrades the connection itself, using the runtime's own upgrade function."
+description: "Upgrade a Codexa HTTP request to a WebSocket using Deno's runtime API."
 ---
 
-Codexa Core does not add a WebSocket abstraction on top of the Fetch API. A route handler is free to upgrade a connection itself, the same way it would in a plain `Deno.serve` handler with no framework involved.
+Use a runtime's WebSocket API inside a route handler when clients need a persistent connection. The following Deno example sends a greeting and echoes incoming messages.
+
+Install `@codexa/http` and save the example as `main.ts`.
 
 ```ts
-import { definePlugin } from '@codexa/core/http';
+import { createApp, definePlugin } from '@codexa/http';
 
 export const realtimePlugin = definePlugin({
   name: 'realtime',
@@ -34,9 +36,14 @@ export const realtimePlugin = definePlugin({
     });
   },
 });
+
+const app = createApp().install(realtimePlugin);
+Deno.serve({ port: 8000 }, app.dispatch);
 ```
 
-The handler checks for an `Upgrade: websocket` header, calls `Deno.upgradeWebSocket(ctx.request)`, wires up the returned `socket`, and returns the `response` half of that pair like any other route handler would return a `Response`. `426 Upgrade Required` is the correct status for a request that reached this route without asking for a WebSocket upgrade, such as a plain browser `GET`.
+Run `deno run --allow-net main.ts`. This echo example has no authentication. Validate the origin and caller before upgrading protected connections. Track and close live sockets during application shutdown.
+
+The handler checks the upgrade header, registers socket callbacks, and returns the response from `Deno.upgradeWebSocket`. A normal HTTP request receives `426 Upgrade Required`.
 
 ## Testing it
 
@@ -55,7 +62,7 @@ socket.onmessage = (event) => console.log(event.data);
 - **Bun**: `Bun.serve`'s dedicated `websocket` handlers.
 - **Cloudflare Workers**: the `WebSocketPair` API.
 
-A route written this way stays portable in every other sense, it is still a plugin, a route, and a handler, but the upgrade call itself needs to change per runtime if you deploy the same app to more than one.
+Adapt the upgrade and socket lifecycle to each runtime. The Deno example cannot be copied unchanged to Bun or Workers.
 
 <Cards>
   <Card title="Response Helpers" href="/docs/http/response-helpers" description="Every other way a handler can build a Response." />

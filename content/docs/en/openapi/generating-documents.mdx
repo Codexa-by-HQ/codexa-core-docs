@@ -1,198 +1,207 @@
 ---
-title: "Generating Documents"
-description: "Turn route metadata into a real OpenAPI 3.1 document, with Zod schemas, versioned paths, and manually added routes."
+title: "Generating OpenAPI Documents"
+description: "Describe HTTP routes with Zod or JSON Schema and generate an OpenAPI document."
 ---
 
-`generateOpenApiDocument(source, config)` builds a full OpenAPI document from whatever `inspect()` reports. It does not import or construct the HTTP runtime class itself, it only reads the public `inspect()` shape, so it works against a real running app, and equally against a test double that only implements `inspect()`.
+`@codexa/openapi` reads the public HTTP `inspect()` API and generates OpenAPI JSON. Use it for API references, client generation, and contract checks. It is installed separately from HTTP and Core.
 
-```ts
-import { generateOpenApiDocument } from '@codexa/core/openapi';
+## Install dependencies
 
-const document = generateOpenApiDocument(app, {
-  info: {
-    title: 'Catalog API',
-    version: '1.0.0',
-    description: 'Products, categories, and inventory.',
-  },
-  servers: [{ url: 'https://api.example.com' }],
-});
+This example uses Deno and Zod 4. JSON Schema metadata can be used without importing Zod.
+
+```sh
+deno add jsr:@codexa/http@2.2.0 jsr:@codexa/openapi@1.2.1 jsr:@zod/zod
 ```
 
-<Callout type="warn">
-  A route only appears in the document if it has `options.openapi` set. A route with no `openapi` metadata still serves real traffic, it is simply invisible to the generator. This is deliberate: the document only ever describes what you chose to document, not everything that happens to be registered.
-</Callout>
+## Define a documented route
 
-<Callout type="info">
-  The same opt-in metadata also powers [SDK generation](/docs/sdk/overview). Each included route becomes a typed SDK method, while its `params`, `query`, `body`, and response schemas become frontend TypeScript types.
-</Callout>
+The following file validates input in the handler and uses the same schema for documentation. It returns a sample product without a database.
 
-## Documenting a route
+```ts title="openapi.ts"
+import { createApp, definePlugin } from '@codexa/http';
+import { generateOpenApiDocument } from '@codexa/openapi';
+import { z } from '@zod/zod';
 
-`openapi` accepts Zod schemas for `params`, `query`, `headers`, and `body`, converted to JSON Schema automatically.
+const productInput = z.object({
+  name: z.string().min(1),
+  priceCents: z.number().int().nonnegative(),
+});
+const productResponse = productInput.extend({ id: z.string() });
 
-```ts
-import { zod } from '@codexa/core/providers/zod';
-
-scope.route({
-  method: 'POST',
-  path: '/catalog/products',
-  handler: createProduct,
-  options: {
-    name: 'catalog.products.create',
-    tags: ['catalog:create'],
-    openapi: {
-      summary: 'Create a product',
-      tags: ['Catalog'],
-      body: zod.object({
-        sku: zod.string(),
-        name: zod.string().min(1),
-        priceCents: zod.number().int().positive(),
-      }),
-      bodyContentType: 'application/json',
-      responses: {
-        201: { description: 'Product created' },
-        400: { description: 'Invalid payload' },
+export const app = createApp().install(definePlugin({
+  name: 'catalog',
+  setup(scope) {
+    scope.route({
+      method: 'POST',
+      path: '/products',
+      async handler(ctx) {
+        const input = await ctx.request.json().catch(() => undefined);
+        const parsed = productInput.safeParse(input);
+        if (!parsed.success) {
+          return ctx.json({ error: 'Invalid product' }, { status: 400 });
+        }
+        return ctx.json({ id: 'sample-product', ...parsed.data }, { status: 201 });
       },
-    },
+      options: {
+        name: 'catalog.createProduct',
+        tags: ['catalog:create'],
+        openapi: {
+          operationId: 'createProduct',
+          tags: ['Catalog'],
+          summary: 'Create a product',
+          body: productInput,
+          responses: {
+            201: { description: 'Product created', schema: productResponse },
+            400: { description: 'Invalid product' },
+          },
+        },
+      },
+    });
   },
-});
-```
+}));
 
-`params`, `query`, and `headers` each become individual OpenAPI `parameters` entries, one per top-level field in the schema, not a single opaque object. `body` becomes the `requestBody`.
-
-```ts
-scope.route({
-  method: 'GET',
-  path: '/catalog/products/:id',
-  handler: getProduct,
-  options: {
-    name: 'catalog.products.show',
-    openapi: {
-      summary: 'Get a product',
-      params: zod.object({ id: zod.string() }),
-      query: zod.object({ include: zod.enum(['inventory']).optional() }),
-      responses: { 200: { description: 'Product returned' } },
-    },
-  },
-});
-```
-
-<Callout type="info">
-  A `:id` in the path is added as a required string path parameter automatically, even without a `params` schema. Declaring `params` explicitly only matters when you want a more specific type, a description, or a non-string format, an automatically-added path parameter is always a plain required string.
-</Callout>
-
-## Leaving a route out
-
-Two different fields exclude a route, from opposite directions.
-
-- **`openapi.exclude: true`** documents nothing for a route that still runs, useful for endpoints you deliberately do not want public in the spec, such as an internal health check.
-- **`options.enabled: false`** disables the route from actual traffic entirely. Since `generateOpenApiDocument` defaults `includeDisabled` to `false`, a disabled route is already left out of the document too, without needing to also set `exclude`.
-
-```ts
-scope.route({
-  method: 'GET',
-  path: '/internal/debug',
-  handler: debugHandler,
-  options: { openapi: { exclude: true, responses: { 200: { description: 'ok' } } } },
-});
-```
-
-## Routes that were not registered through Codexa
-
-`additionalRoutes` documents an endpoint that exists outside the framework entirely, served by different middleware, a proxy, or another process sharing the same base URL.
-
-```ts
-const document = generateOpenApiDocument(app, {
+export default generateOpenApiDocument(app, {
   info: { title: 'Catalog API', version: '1.0.0' },
-  additionalRoutes: [
-    {
-      method: 'GET',
-      path: '/healthz',
-      name: 'infra.healthz',
-      openapi: {
-        summary: 'Infrastructure health check',
-        responses: { 200: { description: 'Service is up' } },
-      },
-    },
-  ],
+  strict: true,
 });
 ```
+
+Generating the document does not start a server or boot the app. Routes must already be installed. The document contains `POST /products` with a request body and the documented response statuses.
+
+OpenAPI metadata does not validate requests, implement authorization, or set response status and headers. Those remain the handler's or middleware's responsibility.
+
+## Route inclusion
+
+A route must have `options.openapi` to appear. A route without metadata still handles traffic.
+
+- `openapi.exclude: true` always omits the route.
+- Disabled routes are omitted unless `includeDisabled: true` is configured.
+- `excludePluginRoutes: true` omits plugin-owned inspected routes.
+- `additionalRoutes` adds documentation for endpoints served outside the inspected app. It does not register HTTP handlers.
+
+## Request and response schemas
+
+`params`, `query`, `headers`, and `body` accept Zod schemas or JSON Schema objects. Request schemas use Zod's input form. Response schemas use its output form.
+
+`params`, `query`, and `headers` describe top-level object properties as individual parameters. Captured path parameters are required. Without an explicit schema, a captured path parameter is documented as a string. Query and header requiredness comes from the enclosing schema's required fields.
+
+OpenAPI 1.2.1 converts required named path segments and dot-separated parameters:
+
+| HTTP route | OpenAPI path |
+| --- | --- |
+| `/products/:id` | `/products/{id}` |
+| `/images/:name.:ext` | `/images/{name}.{ext}` |
+
+Each converted placeholder gets a required path parameter. A matching property in `params` supplies its schema. For example, an `ext` enum can document supported image extensions.
+
+Colons in literal segments are preserved. Optional captures, wildcards, and custom regular expressions are not expanded into concrete OpenAPI paths. Use explicit documented paths when those operations need generated SDK methods.
+
+`body` creates a required request body. `bodyContentType` defaults to `application/json`.
+
+Each `responses` entry needs a description. Optional `schema` describes its body, `contentType` selects its media type, and `headers` describes response headers. For example, inside route OpenAPI metadata:
+
+```ts
+responses: {
+  200: {
+    description: 'CSV export',
+    contentType: 'text/csv',
+    schema: { type: 'string' },
+    headers: {
+      'Content-Disposition': { type: 'string' },
+    },
+  },
+},
+```
+
+The handler must still send `text/csv` and the actual header. If no responses are declared, the generator adds a `200` response with a description and no body schema.
+
+## Recursive and named schemas
+
+Zod recursive schemas, named schemas, and plain JSON Schema `$defs` are collected into `components.schemas`. References are rewritten to those components, including pointers into nested definitions.
+
+References that already point into the OpenAPI document, such as `#/components/schemas/Item`, are preserved. The referenced target must exist in the final document.
+
+Use Zod's `.meta({ id: 'Product' })` when you want a readable component name. When request and response forms differ, the output keeps the ID and the input gets an `Input` suffix. Anonymous definitions get structural names. Component naming is stable across route order. Conflicting schemas with the same explicit ID throw.
+
+## Strict generation
+
+`strict` defaults to `false`. In that mode an unconvertible Zod schema produces a warning and an object-schema fallback. A duplicate OpenAPI path and method produces a warning and keeps the first operation.
+
+Set `strict: true` for build-time contract checks. These problems then throw instead of producing an incomplete document.
 
 ## Versioned routes
 
-A [versioned route](/docs/http/versioned-routes) gets its version header added to the document as a required parameter automatically, with an `enum` locking it to that exact version, and its path rendered according to `versionedPathStrategy`.
+Register a version and its explicit header with HTTP:
 
 ```ts
-scope.version('2.0.0').route({
+// Inside a plugin's setup:
+scope.version('2', 'X-Catalog-Version').route({
   method: 'GET',
-  path: '/catalog/products/:id',
-  handler: getProductV2,
+  path: '/products/:id',
+  handler: (ctx) => ctx.json({ id: ctx.params.id }),
   options: {
-    name: 'catalog.products.show.v2',
     openapi: {
-      summary: 'Get a product (v2, includes inventory by default)',
-      params: zod.object({ id: zod.string() }),
+      operationId: 'getProductV2',
+      tags: ['Catalog'],
       responses: { 200: { description: 'Product returned' } },
     },
   },
 });
 ```
 
+The generator adds a required version header with an enum containing that version.
+
+`versionedPathStrategy: 'suffix'` is the default. It creates a documentation-only path such as `/products/{id};version=2`. Real HTTP requests use `/products/42` with `X-Catalog-Version: 2`. The [SDK](/docs/sdk/overview) uses the recorded original path.
+
+With `'same-path'`, the document uses the real path. This is suitable for interactive API tools when only one implementation of a method and path is included. Multiple versions compete for one operation slot, causing a warning or, with strict mode, an error.
+
+## Document configuration
+
+`info.title` and `info.version` are required. Other settings are optional:
+
+| Setting | Purpose or default |
+| --- | --- |
+| `openapi` | `'3.1.0'` by default, or `'3.0.3'` |
+| `servers` | API base URLs and optional variables |
+| `tags` | Tag descriptions and external documentation |
+| `pathPrefix` | Prefix added to documented paths only |
+| `includeDisabled` | `false` |
+| `excludePluginRoutes` | `false` |
+| `versionedPathStrategy` | `'suffix'` |
+| `strict` | `false` |
+| `securitySchemes` | Named authentication scheme definitions |
+| `security` | Document-wide security requirements |
+| `additionalRoutes` | Extra documented route records |
+
+OpenAPI tags default to the owning plugin name if no operation tags are set. Versioned operations also receive a version tag.
+
+`pathPrefix` changes documentation, not routing. For a proxy deployment, ensure documented URLs, the real proxy prefix, and the SDK base URL agree.
+
+An additional route record has required `method`, `path`, and `openapi` fields, with optional `name`, `enabled`, `tags`, `pluginName`, `version`, and `versionHeader`.
+
+## Describe authentication and permissions
+
+Configure schemes and a default requirement in the document options:
+
 ```ts
-generateOpenApiDocument(app, {
-  info: { title: 'Catalog API', version: '1.0.0' },
-  versionedPathStrategy: 'suffix', // default
-});
+securitySchemes: {
+  bearer: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' },
+},
+security: [{ bearer: [] }],
 ```
 
-With `'suffix'` (the default), the path becomes `/catalog/products/{id};version=2.0.0`, distinct from the unversioned path, so both appear as separate operations in the document. With `'same-path'`, every version of a route collapses onto the identical OpenAPI path.
+A route's `openapi.security` overrides that default. An empty array marks the operation as public in the document. Requirements in separate array entries are alternatives. Scheme names within one entry are required together.
 
-<Callout type="warn">
-  Two versions of the same route sharing one OpenAPI path is one operation slot, not two. With `versionedPathStrategy: 'same-path'`, generating a document from a route with more than one version produces a warning, `Duplicate OpenAPI operation ...`, and only the first version registered ends up in the document. Use `'suffix'`, the default, unless you specifically want every version folded into a single documented path.
-</Callout>
+`openapi.permission` accepts a capability string or an array requiring every listed capability. `openapi.dashboard` accepts a resource `id`. These become SDK metadata. They do not enforce server-side access control.
 
-## Security schemes
+## Write a document to disk
 
-```ts
-const document = generateOpenApiDocument(app, {
-  info: { title: 'Catalog API', version: '1.0.0' },
-  securitySchemes: {
-    bearer: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' },
-  },
-  security: [{ bearer: [] }],
-});
-```
+Using the default export from `openapi.ts` above:
 
-`security` set here applies as the document-wide default. A route can still override it per-operation through `openapi.security` in its own route options.
-
-## Tags, prefixes, and where routes come from
-
-```ts
-generateOpenApiDocument(app, {
-  info: { title: 'Catalog API', version: '1.0.0' },
-  tags: [{ name: 'Catalog', description: 'Products and categories' }],
-  pathPrefix: '/api',              // every generated path is prefixed with /api
-  excludePluginRoutes: false,      // set true to document only routes registered outside any plugin
-  includeDisabled: false,          // default; set true to document disabled routes too
-});
-```
-
-A route without any `openapi.tags` falls back to its owning plugin's name as its tag, so a document generated with zero tag configuration still groups sensibly by plugin in tools like Swagger UI.
-
-## Writing the document to a file
-
-```ts
-const document = generateOpenApiDocument(app, {
-  info: { title: 'Catalog API', version: '1.0.0' },
-});
+```ts title="write-openapi.ts"
+import document from './openapi.ts';
 
 await Deno.writeTextFile('openapi.json', JSON.stringify(document, null, 2));
 ```
 
-Useful in CI, to diff the generated spec against a committed copy and catch an accidental breaking change to a route's shape before it ships.
-
-<Cards>
-  <Card title="Generated SDK" href="/docs/sdk/overview" description="Package documented routes as an installable, typed frontend client." />
-  <Card title="Serving & Tooling" href="/docs/openapi/serving-and-tooling" description="Serve the document from a route, and load it into Swagger UI, Scalar, or Postman." />
-  <Card title="Versioned Routes" href="/docs/http/versioned-routes" description="How version() and versionHeader work at the HTTP layer." />
-</Cards>
+Run `deno run --allow-write=openapi.json write-openapi.ts`. Commit or compare the generated file in CI to review API changes. See [Serving OpenAPI](/docs/openapi/serving-and-tooling) to expose it through HTTP.

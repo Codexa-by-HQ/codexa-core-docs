@@ -2,7 +2,7 @@
   "name": "codexa-core-docs",
   "version": "0.0.23",
   "private": true,
-  "description": "Official documentation site for Codexa Core, a modular, plugin-first toolkit for building Deno backends.",
+  "description": "Documentation for the separately released Codexa HTTP, Core, Bus, OpenAPI, SDK, and CLI packages.",
   "author": "Codexa-by-HQ",
   "license": "MIT",
   "homepage": "https://codexa-docs.vercel.app",
@@ -14,12 +14,14 @@
     "url": "https://github.com/Codexa-by-HQ/codexa-core-docs/issues"
   },
   "scripts": {
-    "build": "next build",
+    "build": "node scripts/sync-benchmark-results.mjs && next build",
     "dev": "next dev",
     "start": "next start",
-    "types:check": "next typegen && tsc --noEmit",
+    "types:check": "node scripts/sync-benchmark-results.mjs && next typegen && tsc --noEmit",
     "lint": "biome check",
-    "format": "biome format --write"
+    "format": "biome format --write",
+    "benchmarks:sync": "node scripts/sync-benchmark-results.mjs",
+    "docs:check": "node scripts/check-docs.mjs"
   },
   "dependencies": {
     "cnfast": "^0.1.0",
@@ -27,7 +29,8 @@
     "fumadocs-mdx": "15.4.0",
     "fumadocs-ui": "npm:@fumadocs/base-ui@16.15.5",
     "lucide-react": "^1.34.0",
-    "next": "^16.4.2",
+    "mermaid": "^12.4.0",
+    "next": "^16.4.5",
     "react": "^19.2.8",
     "react-dom": "^19.2.8"
   },

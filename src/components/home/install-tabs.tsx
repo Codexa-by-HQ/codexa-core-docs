@@ -5,11 +5,11 @@ import { Check, Copy } from 'lucide-react';
 import { cn } from '@/lib/cn';
 
 const commands = [
-  { label: 'Deno', command: 'deno add jsr:@codexa/core' },
-  { label: 'npm', command: 'npx jsr add @codexa/core' },
-  { label: 'pnpm', command: 'pnpm dlx jsr add @codexa/core' },
-  { label: 'Yarn', command: 'yarn dlx jsr add @codexa/core' },
-  { label: 'Bun', command: 'bunx jsr add @codexa/core' },
+  { label: 'Deno', command: 'deno add jsr:@codexa/http' },
+  { label: 'npm', command: 'npx jsr add @codexa/http' },
+  { label: 'pnpm', command: 'pnpm dlx jsr add @codexa/http' },
+  { label: 'Yarn', command: 'yarn dlx jsr add @codexa/http' },
+  { label: 'Bun', command: 'bunx jsr add @codexa/http' },
 ] as const;
 
 export function InstallTabs() {

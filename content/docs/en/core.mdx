@@ -1,0 +1,61 @@
+---
+title: "Codexa Core"
+description: "Use Codexa Core for memory, Redis, and Deno KV stores, caching, file storage, configuration, logging, and utilities."
+icon: "Boxes"
+---
+
+`@codexa/core` provides application services that you can use with or without Codexa HTTP. Install it when you need configuration, data stores, caching, file storage, logging, or shared utilities.
+
+HTTP, Bus, OpenAPI, SDK, and CLI are [separate packages](/docs/installation). Installing Core does not install those APIs.
+
+## Install and import
+
+The examples in this group use Deno. Some Core features call Deno APIs, so check each guide's permissions and runtime requirements.
+
+```sh
+deno add jsr:@codexa/core
+```
+
+Import the feature from its public subpath:
+
+```ts
+import { createStore } from '@codexa/core/store';
+import { createLogger } from '@codexa/core/logger';
+```
+
+The package root exports version information. Feature APIs are available from the subpaths listed below.
+
+## Choose a store
+
+A [key value store](/docs/store/overview) keeps values under named keys. All three backends use `createStore` and the same store interface.
+
+| Backend | Use it for | Requirement |
+| --- | --- | --- |
+| Memory | Temporary values in one application process | No external service. Data is lost on restart. |
+| Redis | Shared values across application processes | A connected Redis client |
+| Deno KV | Values in a local or deployed Deno KV database | Deno KV access and the permissions for the selected database |
+
+Memory is the default. Set `fallbackToMemory: false` if a Redis or KV connection failure must stop startup. Otherwise the store can fall back to process-local memory.
+
+Use a [store registry](/docs/store/registry) to own several named stores. Use [Cache](/docs/cache/overview) when cached values also need namespaces or tag invalidation.
+
+## Choose another Core feature
+
+| Feature | Public import | Guide |
+| --- | --- | --- |
+| Environment, MongoDB, Redis, and storage configuration | `@codexa/core/config` | [Configuration](/docs/configuration/environment-variables) |
+| Key value stores | `@codexa/core/store` | [Store](/docs/store/overview) |
+| Cached values and tag invalidation | `@codexa/core/cache` | [Cache](/docs/cache/overview) |
+| File uploads and storage providers | `@codexa/core/storage` | [Storage](/docs/storage/overview) |
+| Console and structured logs | `@codexa/core/logger` | [Logger](/docs/logger) |
+| Re-exported dependency APIs | `@codexa/core/providers` | [Providers](/docs/providers) |
+| Duration parsing | `@codexa/core/ttl` | [TTL parsing](/docs/utilities/ttl-parsing) |
+| Query string parsing | `@codexa/core/query` | [Query parser](/docs/utilities/query-parser) |
+| Response envelopes and pagination | `@codexa/core/response` | [Response builders](/docs/utilities/response-builders) |
+| Password and cryptographic helpers | `@codexa/core/crypto` | [Crypto and passwords](/docs/utilities/crypto-and-passwords) |
+| General hashing | `@codexa/core/hash` | [Hashing](/docs/utilities/hashing) |
+| User agent parsing | `@codexa/core/device` | [Device parsing](/docs/utilities/device-parsing) |
+
+## Connect Core to an HTTP app
+
+Create shared resources before installing HTTP plugins, then pass them through plugin configuration. The code that creates a resource should also close it. See [Resource composition](/docs/http/resource-composition) for a complete example.

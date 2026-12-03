@@ -1,12 +1,14 @@
 ---
 title: "Static Files"
-description: "Serve a built frontend, including a hashed-asset cache strategy and single-page app navigation fallback, from one route handler."
+description: "Serve files from a directory on Deno, with caching, HEAD requests, and optional single-page app fallback."
 ---
 
-`serveStatic`, exported from `@codexa/core/http`, turns a directory of built frontend files into a route. It is built for serving a single-page app, a static site export, or any other pre-built bundle, alongside your API in the same application.
+`serveStatic` from `@codexa/http` serves files through a route handler. Use it to host a built frontend or static files alongside an API.
+
+This helper requires Deno filesystem APIs even though HTTP dispatch itself is runtime-neutral. Install `@codexa/http`, create `public/index.html`, and save the following as `main.ts`.
 
 ```ts
-import { definePlugin, serveStatic } from '@codexa/core/http';
+import { createApp, definePlugin, serveStatic } from '@codexa/http';
 
 export const webPlugin = definePlugin({
   name: 'web',
@@ -15,14 +17,19 @@ export const webPlugin = definePlugin({
       method: ['GET', 'HEAD'],
       path: '/:path*',
       handler: (ctx) => serveStatic(ctx, {
-        root: new URL('../dist/', import.meta.url),
+        root: new URL('./public/', import.meta.url),
         spaFallback: true,
       }),
       options: { name: 'web.static', tags: ['public:web'] },
     });
   },
 });
+
+const app = createApp().install(webPlugin);
+Deno.serve({ port: 8000 }, app.dispatch);
 ```
+
+Run `deno run --allow-net --allow-read=./public main.ts`. `GET /index.html` returns the file. `HEAD /index.html` returns its headers without a body.
 
 `root` points at the directory holding the built app, typically resolved relative to the current file with `import.meta.url`. `:path*` captures the requested path and hands it to `serveStatic` through `ctx.params.path`, the default parameter name it reads.
 
@@ -38,12 +45,13 @@ A request for a real missing file, such as `/logo.png` when that file was never 
 
 ```ts
 handler: (ctx) => {
+  const appDist = new URL('./public/', import.meta.url);
   const isAsset = ctx.params.path?.startsWith('assets/');
   if (isAsset) {
     return serveStatic(ctx, { root: appDist, spaFallback: false });
   }
-  // Every other path is a client-side route. Always serve the entry document.
-  return serveStatic(ctx, { root: appDist, spaFallback: true, index: 'index.html' });
+  // This explicit override serves the entry document for every non-asset path.
+  return serveStatic(ctx, { root: appDist, path: 'index.html' });
 },
 ```
 
@@ -55,6 +63,7 @@ A static route accepts the same `options.tags` as any API route, and the same tw
 - [`disableByTags`](/docs/http/inspection-and-tags) can take the whole frontend offline for maintenance, independently of the API.
 
 ```ts
+const appDist = new URL('./public/', import.meta.url);
 scope.route({
   method: ['GET', 'HEAD'],
   path: '/:path*',
@@ -77,7 +86,7 @@ app.disableByTags('public:web'); // the frontend now 404s, the API keeps running
 | Method handling | Anything other than `GET` or `HEAD` returns `405 Method Not Allowed`. |
 | Path safety | Requests are resolved and re-checked against the configured root, so a path like `/../../etc/passwd` cannot escape it, including through a symlink. |
 
-The file itself is streamed from disk through `ctx.stream`, never loaded fully into memory first, so this scales to large assets without extra configuration.
+The selected file is streamed from disk through `ctx.stream`.
 
 ## Options reference
 
@@ -97,7 +106,7 @@ interface ServeStaticOptions {
 }
 ```
 
-`headers` merges in anything you want present on every static response, such as a `Content-Security-Policy`.
+`headers` adds headers to successful file responses, such as a `Content-Security-Policy`. Early error responses do not receive those custom headers. Generated file headers can overwrite conflicting values.
 
 ```ts
 handler: (ctx) => serveStatic(ctx, {
@@ -108,8 +117,10 @@ handler: (ctx) => serveStatic(ctx, {
 ```
 
 <Callout type="info">
-  `serveStatic` reads the filesystem through Deno's own APIs, so it only runs on Deno. It is well suited to serving your admin dashboard or marketing site from the same process as your API, not to replacing a CDN for a high-traffic public frontend.
+  This helper requires Deno. For a separately hosted frontend, serve the build through its hosting platform or CDN.
 </Callout>
+
+Malformed encoded paths return `400`, rejected traversal returns `403`, and missing files return `404`. A missing root, denied filesystem permission, or another operational error throws and reaches the app's exception handler. `index` must be a safe relative path. The default `pathParam` is `path`, the default `index` is `index.html`, and SPA fallback is off unless enabled.
 
 <Cards>
   <Card title="Response Helpers" href="/docs/http/response-helpers" description="The ctx.stream helper serveStatic is built on." />

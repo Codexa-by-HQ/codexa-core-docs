@@ -1,62 +1,55 @@
 ---
 title: "Hashing"
-description: "SHA-1 through SHA-512 digests and HMAC signing, on the Web Crypto API, for checksums and signatures rather than passwords."
+description: "Create hexadecimal or Base64 digests and HMAC signatures."
 ---
 
-`@codexa/core/hash` covers general-purpose hashing and HMAC signing. For hashing a password specifically, use [`hashPassword`](/docs/utilities/crypto-and-passwords) instead, it adds salting and iteration that a plain digest deliberately does not.
+`@codexa/core/hash` provides digest and HMAC functions built on Web Crypto. Use digests for checksums and HMAC when both integrity and possession of a shared secret matter. Passwords need the separate [password hashing API](/docs/utilities/crypto-and-passwords).
 
-## Digests
+## Create a digest
 
-```ts
-import { sha256, sha1, sha384, sha512 } from '@codexa/core/hash';
+Install `@codexa/core` first.
 
-const digest = await sha256('payload');       // lowercase hex
-const digest2 = await sha256(new Uint8Array([1, 2, 3])); // bytes work too
+```ts title="hash.ts"
+import { sha256, createHashBase64 } from '@codexa/core/hash';
+
+console.log(await sha256('payload'));
+console.log(await createHashBase64('SHA-256', 'payload'));
 ```
 
-Every digest function accepts a `string` or a `Uint8Array`. `createHash(algorithm, data)` is the general form behind all four, and `createHashBase64` returns the same digest base64-encoded instead of hex.
+Run `deno run hash.ts`. The first result is lowercase hexadecimal. The second is the same digest encoded as Base64.
 
-```ts
-import { createHash, createHashBase64 } from '@codexa/core/hash';
+`sha1`, `sha256`, `sha384`, and `sha512` accept a string or `Uint8Array`. `createHash(algorithm, data)` selects the algorithm explicitly. A plain digest does not authenticate a sender.
 
-await createHash('SHA-256', 'payload');
-await createHashBase64('SHA-256', 'payload');
-```
+## Sign and compare an HMAC
 
-## HMAC
+`hmacSha256(secret, data)` returns a lowercase hexadecimal HMAC. Keep the secret on the server. This function checks an incoming signature against the exact received body:
 
-An HMAC proves both integrity and authenticity, that data was not altered, and that whoever produced it knew the secret, which a plain digest cannot do on its own.
-
-```ts
+```ts title="verify-webhook.ts"
 import { hmacSha256 } from '@codexa/core/hash';
-
-const signature = await hmacSha256(webhookSecret, requestBody); // lowercase hex
-```
-
-```ts
 import { timingSafeEqual } from '@codexa/core/crypto';
 
-const expected = await hmacSha256(webhookSecret, requestBody);
-if (!timingSafeEqual(receivedSignature, expected)) {
-  return ctx.json({ error: 'Invalid signature' }, { status: 401 });
+export async function verifyWebhook(
+  secret: string,
+  rawBody: string | Uint8Array,
+  receivedSignature: string,
+): Promise<boolean> {
+  const expected = await hmacSha256(secret, rawBody);
+  return timingSafeEqual(receivedSignature, expected);
 }
 ```
 
-Always compare a received signature with [`timingSafeEqual`](/docs/utilities/crypto-and-passwords), never `===`, the same reasoning as comparing any other secret.
+Read the unmodified request body before JSON parsing when the sender signs those original bytes. The signature encoding and any prefix must match the sender's protocol. This example expects an unprefixed hexadecimal signature.
 
-`hmacHex(secret, data, algorithm)` accepts an algorithm explicitly, `hmacSha1` is the SHA-1 equivalent, and `hmacRaw` returns the raw `Uint8Array` signature instead of hex, for callers that need the bytes directly.
+`timingSafeEqual` compares all characters for equal-length strings and rejects different lengths immediately. It does not guarantee strict constant-time JavaScript execution. See [Crypto and Passwords](/docs/utilities/crypto-and-passwords#string-comparison).
 
-## Bytes to hex
+`hmacHex(secret, data, algorithm?)` defaults to SHA-256. `hmacSha1` provides the SHA-1 form. `hmacRaw(secret, data, algorithm?)` returns signature bytes instead of hexadecimal.
+
+## Encode bytes as hexadecimal
 
 ```ts
 import { bytesToHex } from '@codexa/core/hash';
 
-bytesToHex(new Uint8Array([163, 249, 28, 123])); // "a3f91c7b"
+console.log(bytesToHex(new Uint8Array([163, 249, 28, 123])));
 ```
 
-The same hex-encoding helper every function on this page uses internally, exported directly for when you already have raw bytes from somewhere else, such as `crypto.subtle.sign` called manually.
-
-<Cards>
-  <Card title="Crypto & Passwords" href="/docs/utilities/crypto-and-passwords" description="Password hashing, IDs, and constant-time comparison." />
-  <Card title="Response Builders" href="/docs/utilities/response-builders" description="A common place to send a 401 after a failed signature check." />
-</Cards>
+The result is `a3f91c7b`.

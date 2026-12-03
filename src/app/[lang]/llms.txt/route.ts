@@ -11,5 +11,5 @@ export async function GET(_req: Request, { params }: RouteContext<'/[lang]/llms.
     (page) => `- [${page.data.title}](${page.url}): ${page.data.description ?? ''}`,
   );
 
-  return new Response(`# ${appName}\n\n${lines.join('\n')}`);
+  return new Response(`# ${appName}\n\n${lines.join('\n')}`, { headers: { 'Content-Type': 'text/plain; charset=utf-8', 'X-Robots-Tag': 'noindex, follow' } });
 }

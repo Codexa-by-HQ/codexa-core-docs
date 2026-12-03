@@ -1,252 +1,155 @@
 ---
 title: "CLI"
-description: "Install source-distributed plugins and generate versioned frontend SDK packages from Codexa applications."
+description: "Install plugin source and generate versioned SDK packages with Codexa CLI."
 icon: "Terminal"
 ---
 
-import { Step, Steps } from 'fumadocs-ui/components/steps';
-import { TypeTable } from 'fumadocs-ui/components/type-table';
-import { Tab, Tabs } from 'fumadocs-ui/components/tabs';
+`@codexa/cli` provides plugin source installation and SDK generation commands. Source installation copies a plugin into a Deno workspace. It is separate from `app.install(plugin, config)`, which registers an imported HTTP plugin in an app.
 
-`@codexa/core/cli` has two focused workflows: it installs a plugin's source code from an exact Git ref, and it generates and installs typed frontend SDK tarballs from a Codexa application's documented routes. This is different from [`app.install(plugin, config)`](/docs/http/plugins#installing-more-than-one-plugin), which registers an already-imported plugin object into a running app.
+## Prerequisites and installation
 
-```bash
-codexa plugin add https://github.com/Codexa-by-HQ/oauth --ref v1.0.0
-codexa plugin list
-codexa sdk generate ./src/app.ts --out ./generated/api-sdk --name @acme/api-sdk -V 1.0.0
-codexa sdk install ./generated/api-sdk --project ../frontend -V 1.0.0
+Install Deno. Plugin installation uses Git for remote sources and Deno for dependency installation and checking. SDK generation uses npm to pack the generated package. SDK installation invokes the selected frontend package manager.
+
+```sh
+deno install --global --allow-read --allow-write --allow-env --allow-run --name codexa jsr:@codexa/cli
+codexa --help
 ```
 
-## Getting the codexa command
-
-Set the CLI up either as a global command, or scoped to one project as a `deno task`. The examples below use `-A` so both plugin installation and SDK generation/install work from the same command: plugin commands shell out to `git` and `deno`, while SDK install also shells out to your frontend package manager.
-
-<Tabs items={['Global install', 'Project deno task']}>
-
-<Tab value="Global install">
-
-A one-time install puts `codexa` on your `PATH`, usable from any project afterward.
-
-```bash
-deno install --global -A -n codexa jsr:@codexa/core/cli
-OR
-deno install --global --allow-read --allow-write --allow-run=git,deno -n codexa jsr:@codexa/core/cli
-```
-
-```bash
-codexa plugin add https://github.com/Codexa-by-HQ/oauth --ref v1.0.0
-```
-
-</Tab>
-
-<Tab value="Project deno task">
-
-No global install, and the exact CLI version used is pinned per project alongside your other dependencies.
+For project-local use:
 
 ```json title="deno.json"
 {
   "tasks": {
-    "codexa": "deno run -A jsr:@codexa/core/cli"
+    "codexa": "deno run --allow-read --allow-write --allow-env --allow-run jsr:@codexa/cli"
   }
 }
 ```
 
-```bash
-deno task codexa plugin add https://github.com/Codexa-by-HQ/oauth --ref v1.0.0
-```
+Run `deno task codexa --help`. The versionless specifier selects an eligible stable release. Use `jsr:@codexa/cli@1.2.1` to pin the release reviewed here. To replace an existing global launcher, repeat installation with `--force`.
 
-</Tab>
+## Install a local plugin
 
-</Tabs>
+The CLI accepts a local source directory. This is useful while developing a plugin before publishing its repository. A source directory needs `plugin.json`, `deno.json`, and the declared entrypoint.
 
-<Callout type="info">
-  If you only use `codexa plugin` commands, you can narrow permissions to `--allow-read --allow-write --allow-run=git,deno`. SDK install needs permission to run the detected package manager, such as `npm`, `pnpm`, `yarn`, or `bun`.
-</Callout>
+Create these three files in `health-plugin/`:
 
-## Adding a plugin
-
-```bash
-codexa plugin add <github-url> --ref <tag-or-commit> [--project <directory>]
-```
-
-- `<github-url>` must be a public `https://github.com/<owner>/<repo>` URL. Any other host, a private repository URL requiring auth, or a URL with extra path segments is rejected before anything is cloned.
-- `--ref` is required, on purpose. There is no "latest" or default branch install, every install pins an exact tag or commit, so two people running the same command get the exact same code.
-- `--project` points at the host project. Defaults to the current directory.
-
-## What happens during install
-
-<Steps>
-
-<Step>
-
-### The repository is fetched at exactly that ref
-
-A shallow, single-ref clone, not a full repository history, checked out into a temporary directory.
-
-```bash
-git fetch --depth 1 origin v1.0.0
-git checkout --detach FETCH_HEAD
-```
-
-</Step>
-
-<Step>
-
-### The plugin manifest is validated
-
-The repository must contain a `plugin.json` at its root, and its `name`, `version`, and `entrypoint` must match the plugin's own `deno.json` exactly. A mismatch, or a missing `plugin.json`, fails the install before anything touches your project.
-
-</Step>
-
-<Step>
-
-### The plugin's source is copied into `plugins/<id>`
-
-Copied into a staging directory first, then moved into place atomically, so a failure partway through never leaves a half-copied plugin directory behind. The `.git` directory from the clone is left out entirely, a symbolic link anywhere in the plugin fails the install outright, and the copy stops with an error past 10,000 files or 100&nbsp;MB total, whichever comes first.
-
-</Step>
-
-<Step>
-
-### Your project's `deno.json` gains a workspace member
-
-```json title="deno.json"
-{
-  "workspace": ["./plugins/oauth"]
-}
-```
-
-</Step>
-
-<Step>
-
-### `deno install` and `deno check` run against the new plugin
-
-Both run by default, catching a broken or incompatible plugin immediately rather than on your next `deno task dev`.
-
-</Step>
-
-<Step>
-
-### The install is recorded
-
-Written to `.codexa/plugins.json` in your project, a plain record of what is installed, from where, and at which commit. Nothing here executes plugin code, it is purely metadata.
-
-</Step>
-
-</Steps>
-
-<Callout type="warn">
-  If any step fails, everything already changed is rolled back: `deno.json`, `deno.lock`, and `.codexa/plugins.json` are all restored to exactly what they were before the command ran, and any copied plugin files are removed. An interrupted or failed install never leaves your project half-changed.
-</Callout>
-
-## The plugin.json manifest
-
-Every installable plugin repository needs one, at its root.
-
-<TypeTable
-  type={{
-    schemaVersion: {
-      description: 'Manifest format version.',
-      type: '1',
-      required: true,
-    },
-    id: {
-      description: 'Folder name the plugin installs under, plugins/<id>. Lowercase letters, numbers, and hyphens only.',
-      type: 'string',
-      required: true,
-    },
-    name: {
-      description: 'The @scope/name format, and must match the name field in the plugin\'s own deno.json.',
-      type: 'string',
-      required: true,
-    },
-    version: {
-      description: 'A semantic version, and must match the version field in the plugin\'s own deno.json.',
-      type: 'string',
-      required: true,
-    },
-    entrypoint: {
-      description: 'Must match the "." entry of exports in the plugin\'s own deno.json.',
-      type: 'string',
-      required: true,
-    },
-    setup: {
-      description: 'Optional path to a setup or bootstrap script, for your own reference.',
-      type: 'string',
-    },
-    codexaCore: {
-      description: 'Optional semver range, such as ">=1.0.5 <2.0.0", documenting which Codexa Core versions the plugin targets.',
-      type: 'string',
-    },
-  }}
-/>
-
-A real example, from the official OAuth plugin:
-
-```json title="plugin.json"
+```json title="health-plugin/plugin.json"
 {
   "schemaVersion": 1,
-  "id": "oauth",
-  "name": "@codexa/oauth",
+  "id": "health",
+  "name": "@example/health",
   "version": "1.0.0",
-  "entrypoint": "./plugin.ts",
-  "setup": "./scripts/bootstrap.ts",
-  "codexaCore": ">=1.0.5 <2.0.0"
+  "entrypoint": "./plugin.ts"
 }
 ```
 
-<Callout type="info">
-  A plugin's own `deno.json` cannot define workspace-level options such as `workspace`, `lock`, `nodeModulesDir`, or `unstable`. Those belong to the host project's root config, since the plugin is installed as a member of your workspace, not a standalone project.
-</Callout>
+```json title="health-plugin/deno.json"
+{
+  "name": "@example/health",
+  "version": "1.0.0",
+  "exports": { ".": "./plugin.ts" },
+  "imports": { "@codexa/http": "jsr:@codexa/http@2.2.0" }
+}
+```
 
-## Listing installed plugins
+```ts title="health-plugin/plugin.ts"
+import { definePlugin } from '@codexa/http';
 
-```bash
+export const healthPlugin = definePlugin({
+  name: 'health',
+  setup(scope) {
+    scope.route({
+      method: 'GET',
+      path: '/health',
+      handler: (ctx) => ctx.json({ ok: true }),
+    });
+  },
+});
+```
+
+In a separate host project with a `deno.json`, install that local directory:
+
+```sh
+codexa plugin add ../health-plugin --project .
 codexa plugin list
 ```
 
+Relative source paths resolve from the directory where the command runs. Do not pass `--ref` for a local source. The plugin is installed under `plugins/health`, added to the host workspace, and recorded in `.codexa/plugins.json`.
+
+## Install a remote plugin
+
+The command syntax for a remote source is:
+
+```text
+codexa plugin add <github-url> --ref <release-tag-or-full-commit-sha> [--project <directory>]
 ```
-oauth   @codexa/oauth@1.0.0   ./plugins/oauth
-```
 
-This reads `.codexa/plugins.json` directly. It never imports or runs any installed plugin's code, so it is safe to run against a project you have not audited yet.
+Use an HTTPS repository URL with exactly an owner and repository on GitHub. A release tag or full 40-character commit SHA is required. The CLI does not install from a default branch. Tags can move, so use a commit SHA when you need immutable provenance. Remote authentication is not configured by this command.
 
-## After installing
+The CLI fetches the selected ref with shallow history and records the resolved commit. It validates and stages source before moving the plugin into the workspace.
 
-The CLI's job ends once the plugin's source is on disk, a Deno workspace member, and recorded in the registry. Wiring the plugin into your running app is the normal [`app.install(plugin, config)`](/docs/http/resource-composition) call, typically from an async installer function if the plugin needs its own database or Redis connection.
+## Manifest and validation rules
+
+| Field | Required | Meaning |
+| --- | --- | --- |
+| `schemaVersion` | Yes | Must be `1` |
+| `id` | Yes | Installation folder ID using lowercase letters, numbers, and hyphens |
+| `name` | Yes | Scoped package name matching `deno.json` |
+| `version` | Yes | Semantic version matching `deno.json` |
+| `entrypoint` | Yes | Relative path matching the root export in `deno.json` |
+| `setup` | No | Optional setup-script path |
+| `codexaCore` | No | Compatibility metadata, not an enforced version constraint |
+
+The CLI rejects symbolic links and unsafe paths. It limits copied source to 10,000 regular files and 100 MiB. Git metadata is omitted. Local installed dependencies are excluded.
+
+Plugin configs cannot contain host-only settings such as `workspace`, `lock`, `nodeModulesDir`, `vendor`, `minimumDependencyAge`, `links`, `allowScripts`, or `unstable`. Put those settings in the host project.
+
+The installer runs `deno install` and `deno check` by default. If installation fails, it attempts to restore the host config, lockfile, and registry and remove the staged plugin. Cleanup or rollback failures are reported. Keep project files under version control so you can review the result.
+
+## Register the installed HTTP plugin
+
+After source installation, import its export into your host application:
 
 ```ts title="main.ts"
-import { installOAuthPlugin } from './plugins/oauth/plugin.ts';
+import { createApp } from 'jsr:@codexa/http@2.2.0';
+import { healthPlugin } from './plugins/health/plugin.ts';
 
-const app = createApp();
-await installOAuthPlugin(app, { /* ... */ });
+const app = createApp().install(healthPlugin);
+Deno.serve({ port: 8000 }, app.dispatch);
 ```
 
-## Generating a frontend SDK
+Run `deno run --allow-net main.ts`. `GET /health` returns `{"ok":true}`.
 
-The SDK commands turn only routes with `options.openapi` into a typed, fetch-based package. `-V` is required: generation writes the package and its `.tgz` archive inside that version's directory, while installation selects the same version and adds its tarball to the frontend package manager.
+Review plugin source before installing or running it. Dependency checking and path checks do not establish that third-party code is trustworthy.
 
-```bash
-codexa sdk generate ./src/app.ts \
-  --project . \
-  --out ./generated/api-sdk \
-  --name @acme/api-sdk \
-  --client AcmeSDK \
-  --base-url http://localhost:8000 \
-  -V 1.0.0
+## Generate and install an SDK
 
-codexa sdk install ./generated/api-sdk \
-  --project ../frontend \
-  -V 1.0.0
+Supply a JSON document or a local module that exports an OpenAPI document. The [SDK guide](/docs/sdk/overview) contains a complete backend definition and frontend usage.
+
+CLI 1.2.1 bundles SDK 1.2.0. To use SDK 1.2.1 explicitly, use the [SDK package API](/docs/sdk/overview#generate-through-the-package-api) with a pinned dependency. The generated client's `-V` value is its own package version, not the generator's version.
+
+```sh
+codexa sdk generate ./openapi.json --out ./generated/api-sdk --name @acme/api-sdk --client AcmeSDK -V 1.0.0
+codexa sdk install ./generated/api-sdk --project ../frontend -V 1.0.0
 ```
 
-Use `--install ../frontend` on `sdk generate` to run both steps together. The installer detects npm, pnpm, Yarn, or Bun from the frontend lockfile; `--package-manager` overrides that choice. A repeated version fails safely unless `--force` is supplied.
+`-V` or `--version` is required and must be a semantic version. The CLI writes a version directory under `--out`, including the generated source, compiled JavaScript, declarations, package manifest, and tarball.
 
-See [Generated SDK](/docs/sdk/overview) for route definitions, generated inputs and return values, browser initialization, per-request Next.js clients, permissions, and version upgrades.
+For a module input, the default export is used unless `--export` names another export. Keep this module free of server startup and environment or network side effects. The CLI loads it in a child Deno process with read permission and permission to write its temporary document file. Parent launcher permissions do not expand that loader's permissions.
 
-<Cards>
-  <Card title="Generated SDK" href="/docs/sdk/overview" description="Generate, install, configure, and version a typed frontend client." />
-  <Card title="Official Plugins" href="/docs/official-plugins/oauth" description="The plugin this page's examples are drawn from." />
-  <Card title="Resource Composition" href="/docs/http/resource-composition" description="The async-installer pattern a plugin with real dependencies typically needs." />
-</Cards>
+Installation finds the matching archive and detects npm, pnpm, Yarn, or Bun from the consumer's lockfile. `--package-manager` overrides detection. `--install ../frontend` combines generation and installation.
+
+| Option | Purpose |
+| --- | --- |
+| `--project <directory>` | Root for SDK input and output paths, or target frontend root |
+| `--out <directory>` | Parent directory for versioned generated output |
+| `--name <package>` | Generated package name |
+| `--client <class>` | Exported client class, default `CodexaSDK` |
+| `--export <name>` | Named OpenAPI document export |
+| `--base-url <url>` | Optional default API URL |
+| `-V, --version <semver>` | Required SDK version |
+| `--force` | Replace the selected generated version |
+| `--install <directory>` | Install immediately after generation |
+| `--package-manager <name>` | `npm`, `pnpm`, `yarn`, or `bun` |
+
+Existing versions are preserved unless `--force` is used. Unknown commands or options, invalid manifests, naming conflicts, and failed subprocesses return a nonzero exit code with an error message.

@@ -1,104 +1,124 @@
 ---
-title: "Overview"
-description: "One key value interface, three backends: in-memory, Redis, or Deno KV, with atomic operations built in."
+title: "Key Value Store"
+description: "Create independent stores backed by memory, Redis, or Deno KV."
 ---
 
-import { TypeTable } from 'fumadocs-ui/components/type-table';
+`createStore(config?)` from `@codexa/core/store` creates an independent key value store. Use it for sessions, temporary records, counters, or cached values. Choose memory for process-local data, Redis for shared data, or Deno KV for a KV deployment.
 
-`createStore(config)` returns a key value store. `mode` picks the backend, and every backend implements the exact same interface, so switching from memory to Redis later is a config change, not a rewrite.
+## Create and close a store
 
-```ts
+Install `@codexa/core` in a Deno project. Memory is the default mode.
+
+```ts title="store.ts"
 import { createStore } from '@codexa/core/store';
 
 const sessions = await createStore({ mode: 'memory' });
-await sessions.set('session:u1', { userId: 'u1' }, { ttl: 900 });
-const session = await sessions.get<{ userId: string }>('session:u1');
+try {
+  await sessions.set('session-1', { userId: 'user-1' }, { ttl: 900 });
+  const session = await sessions.get<{ userId: string }>('session-1');
+  console.log(session);
+} finally {
+  await sessions.close();
+}
 ```
 
-## The three modes
+Run `deno run store.ts`. It prints the stored object. Expired or missing keys return `null`. Close memory stores to stop their cleanup timer.
+
+## Configure a backend
+
+All configuration fields are optional unless needed by the selected backend.
+
+| Field | Purpose or default |
+| --- | --- |
+| `mode` | `'memory'`, `'redis'`, or `'kv'`, default `'memory'` |
+| `redisClient` | Connected Redis client for Redis mode |
+| `kvPath` | Optional Deno KV database path |
+| `kvPrefix` | Deno KV tuple prefix, default `'store'` |
+| `keyPrefix` | String prefix added to logical keys |
+| `fallbackToMemory` | Defaults to `true` |
+| `closeRedisClientOnClose` | Defaults to `false` for `createStore` |
+
+For Redis, create and connect a client using [Redis configuration](/docs/configuration/redis), then pass it to `createStore`:
 
 ```ts
-await createStore({ mode: 'memory' });
-await createStore({ mode: 'redis', redisClient: redis.getClient() });
-await createStore({ mode: 'kv', kvPath: './data/store.db' });
-```
-
-<Callout type="warn">
-  `mode: 'redis'` and `mode: 'kv'` both fall back to an in-memory store if the backend fails to connect, memory being unreachable is impossible, so this fallback is silent by default. A Redis outage does not fail your store setup, it quietly starts handing out an ephemeral in-memory store instead, and only a warning is logged. Pass `fallbackToMemory: false` if a production store failing to reach its real backend should throw instead of degrading silently.
-</Callout>
-
-```ts
-await createStore({
+const sessions = await createStore({
   mode: 'redis',
   redisClient: redis.getClient(),
-  fallbackToMemory: false, // throw instead of silently degrading to memory
+  keyPrefix: 'sessions:',
+  fallbackToMemory: false,
 });
 ```
 
-Deno KV additionally requires the unstable flag at runtime.
-
-```bash
-deno run --unstable-kv --allow-read --allow-write main.ts
-```
-
-## The store interface
-
-Every mode implements the same core operations.
-
-<TypeTable
-  type={{
-    'set(key, value, options?)': { type: 'Promise<string>', description: 'Store a JSON-serializable value. options.ttl sets an expiry in seconds.' },
-    'get(key)': { type: 'Promise<T | null>', description: 'Read a value back, or null if missing or expired.' },
-    'del(...keys)': { type: 'Promise<number>', description: 'Delete one or more keys. Returns the count actually deleted.' },
-    'exists(...keys)': { type: 'Promise<number>', description: 'Count how many of the given keys are present.' },
-    'expire(key, seconds)': { type: 'Promise<number>', description: 'Set or replace a key\'s TTL without touching its value.' },
-    'ttl(key)': { type: 'Promise<number>', description: 'Seconds remaining, -1 if the key has no expiry, -2 if it does not exist.' },
-    'incr / decr': { type: '(key) => Promise<number>', description: 'Atomically increment or decrement a numeric value by 1.' },
-    'incrby / decrby': { type: '(key, amount) => Promise<number>', description: 'Atomically increment or decrement by a given amount.' },
-    'keys(pattern)': { type: 'Promise<string[]>', description: 'Glob-style key lookup, such as "session:*".' },
-    'flushdb()': { type: 'Promise<string>', description: 'Clear every key this store instance can see.' },
-    'quit()': { type: 'Promise<string>', description: 'Close the store. Safe to call more than once.' },
-  }}
-/>
-
-## Atomic helpers
-
-Two operations exist specifically for correctness under concurrency, reading a value and later acting on it is never safe to split into two separate calls if another request could run in between.
+For Deno KV:
 
 ```ts
-// Atomic read-and-delete, useful for a one-time token
-const transaction = await sessions.take<AuthTransaction>('txn:123');
-if (transaction === null) {
-  throw new Error('Transaction is missing, expired, or already consumed.');
-}
+const sessions = await createStore({
+  mode: 'kv',
+  kvPath: './sessions.db',
+  fallbackToMemory: false,
+});
 ```
+
+A local KV file needs `--unstable-kv --allow-read --allow-write`. Give the application any additional permissions required by other features it uses.
+
+If Redis is missing or fails its ping, or KV cannot open, the default behavior logs a warning and creates a memory store. Set `fallbackToMemory: false` when startup must fail instead. Check `store.type` to see the resolved backend.
+
+## Store operations
+
+| Operation | Result |
+| --- | --- |
+| `set(key, value, options?)` | `Promise<string>`, stores a value |
+| `get<T>(key)` | `Promise<T \| null>` |
+| `del(...keys)` | Count of deleted keys |
+| `exists(...keys)` | Count of present keys |
+| `expire(key, seconds)` | Numeric success indicator |
+| `ttl(key)` | Seconds remaining, `-1` without expiry, `-2` when absent |
+| `incr(key)` and `decr(key)` | Updated numeric value |
+| `incrby(key, amount)` and `decrby(key, amount)` | Updated numeric value |
+| `keys(pattern)` | Matching logical keys |
+| `flushdb()` | Clears the store's visible key space |
+| `quit()` | Closes the store |
+| `close()` | Closes the store without a return value |
+
+All operations are asynchronous. Use JSON-compatible values when data must work across backends. Type arguments describe expected values and do not validate stored data.
+
+`set` accepts numeric TTL seconds as `ttl`, or the compatibility alias `ex`. Positive TTLs expire. Nonpositive values do not request an expiry in `set`. Use explicit deletion when you need immediate removal.
+
+A direct Redis store without `keyPrefix` can clear the entire selected Redis database through `flushdb`. Use a [registry](/docs/store/registry) or an explicit prefix for isolation.
+
+## Atomic operations
+
+`take<T>(key)` reads and deletes a value atomically. Only one concurrent consumer receives the record.
 
 ```ts
-// Atomic compare-and-set, retried until it succeeds
-while (true) {
-  const current = await sessions.get<AuthTransaction>('txn:123');
-  if (current === null) throw new Error('Transaction is missing.');
-
-  const next = { ...current, loginVerified: true };
-  const updated = await sessions.compareAndSet('txn:123', current, next);
-  if (updated) break; // someone else updated it first, retry
-}
+await sessions.set('ticket-1', { used: false }, { ttl: 60 });
+const ticket = await sessions.take<{ used: boolean }>('ticket-1');
+console.log(ticket);
+console.log(await sessions.take('ticket-1'));
 ```
 
-## Convenience methods on top
+The second take returns `null`.
 
-A few methods build on the core interface, available on the instance `createStore` returns.
+`compareAndSet(key, expected, next, options?)` updates an existing value only if it still matches the expected serialized value. It returns a boolean. Without a new positive TTL, it preserves the existing expiry.
 
 ```ts
-await sessions.getOrSet('u1:profile', () => fetchProfile('u1'), { ttl: 300 });
-await sessions.delPattern('session:*');
-await sessions.mset({ 'a': 1, 'b': 2 }, { ttl: 60 });
-const values = await sessions.mget<number>(['a', 'b']); // Map<string, number | null>
-await sessions.stats(); // { type, keyCount, uptimeMs, backend }
-await sessions.close(); // alias for quit()
+await sessions.set('job-1', { status: 'pending' });
+const updated = await sessions.compareAndSet(
+  'job-1',
+  { status: 'pending' },
+  { status: 'running' },
+);
+console.log(updated);
 ```
 
-<Cards>
-  <Card title="Registry" href="/docs/store/registry" description="Named stores with centralized key-prefixing and cleanup." />
-  <Card title="Cache" href="/docs/cache/overview" description="A tagged, TTL-aware layer built on top of a store." />
-</Cards>
+A missing key does not match, even if the expected value is `null`. JSON property order can affect comparisons, so use consistently constructed JSON-compatible records.
+
+## Convenience methods
+
+`getOrSet(key, compute, options?)` reads a value or computes and stores it. It does not lock concurrent misses.
+
+`mset(record, options?)` writes several entries. `mget<T>(keys)` returns a `Map<string, T | null>`. These are convenience helpers, not a multi-key transaction. `delPattern(pattern)` deletes matched keys.
+
+`stats()` returns `type`, `keyCount`, `uptimeMs`, and `backend`. Closing is idempotent. Operations on a closed managed store throw.
+
+Use [named registries](/docs/store/registry) for centralized ownership, or the [default store API](/docs/store/legacy-store-api) when maintaining an existing application.

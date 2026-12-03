@@ -1,12 +1,18 @@
 ---
 title: "Quick Start"
-description: "A working Codexa Core application in three steps: define a plugin, install it, and start the server."
+description: "Install Codexa HTTP, define a plugin, and run a complete application."
 icon: "Zap"
 ---
 
 import { Step, Steps } from 'fumadocs-ui/components/steps';
 
-The example below is a complete application. It answers `GET /health` with `{ ok: true }`, using nothing beyond what ships in `@codexa/core/http`.
+This example uses `@codexa/http` to answer `GET /health` with `{ ok: true }`. Install Deno, create a project directory, and add HTTP before creating the file below.
+
+```sh
+deno add jsr:@codexa/http
+```
+
+The three code blocks below belong to the same `main.ts` file.
 
 <Steps>
 
@@ -14,10 +20,10 @@ The example below is a complete application. It answers `GET /health` with `{ ok
 
 ### Define a plugin
 
-A plugin is the unit every Codexa Core application is built from. Create `main.ts` and start with a plugin that answers a health check.
+A plugin groups routes and their related behavior. Create `main.ts` and start with a plugin that answers a health check.
 
 ```ts title="main.ts"
-import { createApp, definePlugin } from '@codexa/core/http';
+import { createApp, definePlugin } from '@codexa/http';
 
 const healthPlugin = definePlugin({
   name: 'health',
@@ -94,7 +100,7 @@ curl http://localhost:8000/health
 
 ## Booting explicitly
 
-`dispatch` boots the app automatically on its first request, so the three steps above are already a complete, working server. Call `app.boot()` yourself when you want plugin setup errors to surface before the server starts accepting traffic, rather than on the first request that hits a broken plugin.
+`dispatch` boots the app on its first request. Call `app.boot()` explicitly to detect asynchronous startup or matcher-compilation failures before accepting traffic. Plugin setup already runs during `install`, so setup errors surface there.
 
 ```ts
 const app = createApp('codexa-api').install(healthPlugin);

@@ -1,89 +1,69 @@
 ---
 title: "Logger"
-description: "createLogger, log levels, structured data, and forwarding entries to your own destination."
+description: "Write named log entries, choose a log level, and forward structured data with Codexa Core."
 icon: "ScrollText"
 ---
 
-`createLogger(module)` returns a logger scoped to a name, shown in every line it writes, so a log line's source is obvious without adding it to every message by hand.
+`createLogger` from `@codexa/core/logger` adds a module name to log entries. Use it to identify the part of your application that wrote a message and to attach structured data.
 
-```ts
+Install `@codexa/core`, then save this as `logger.ts`:
+
+```ts title="logger.ts"
 import { createLogger } from '@codexa/core/logger';
 
-const log = createLogger('Api');
-
-log.info('server started', { port: 8000 });
-log.error('request failed', { requestId: 'r1', status: 500 });
+const log = createLogger('Api', { level: 'info', production: true });
+log.info('Server started', { port: 8000 });
+log.error('Request failed', new Error('Example failure'));
 ```
 
-## Levels
+Run `deno run logger.ts`. Each entry is written as one line of JSON with `timestamp`, `level`, `module`, `message`, and optional `data`.
 
-```ts
-log.debug('cache miss', { key: 'u1' });
-log.info('user created', { id: 'u1' });
-log.warn('slow query', { ms: 820 });
-log.error('unhandled exception', error);
-log.fatal('database unreachable, exiting');
-```
+## Levels and options
 
-Levels are ordered `debug < info < warn < error < fatal`. Set `level` to only show entries at or above it, everything below the threshold is skipped entirely, not just hidden.
+Levels are ordered `debug`, `info`, `warn`, `error`, and `fatal`. Entries below the selected level are skipped. All log methods return `void`. Logging at `fatal` does not exit the process.
 
-```ts
-const log = createLogger('Api', { level: 'info' }); // debug lines are dropped
-```
+| Option | Default | Purpose |
+| --- | --- | --- |
+| `level` | `'debug'` | Lowest level to write |
+| `production` | `false` | Write JSON instead of colored development output |
+| `writer` | None | Also forward each accepted entry to a callback |
+
+The module name must be nonempty. An invalid level throws when the logger is created.
 
 ## Structured data
 
-Any arguments after the message become the entry's `data`. Passing exactly one argument keeps it as-is, more than one becomes an array, both are serialized alongside the message rather than string-concatenated into it.
+Arguments after the message become `entry.data`. One argument is stored directly, while several become an array.
 
 ```ts
-log.info('order placed', { orderId: 'o_1', total: 42 });
-log.info('batch processed', { count: 10 }, { durationMs: 340 });
+log.info('Order placed', { orderId: 'order-1', total: 42 });
+log.info('Batch processed', { count: 10 }, { durationMs: 340 });
 ```
 
-An `Error` passed as data is serialized into `{ name, message, stack, cause }` automatically, including a serialized `cause` if the error has one, so `log.error('failed', error)` captures the full error, not just its message string.
-
-## Development versus production formatting
-
-```ts
-createLogger('Api');                              // colorized, human-readable, the default
-createLogger('Api', { production: true });         // one-line JSON per entry
-```
-
-```
-2026-03-05 14:22:01.104 INFO  [Api] server started { "port": 8000 }
-```
-
-```json
-{"timestamp":"2026-03-05T14:22:01.104Z","level":"info","module":"Api","message":"server started","data":{"port":8000}}
-```
-
-Set `production: true` where structured JSON logs matter more than readability, most log aggregation services parse JSON lines directly rather than the colorized development format.
+An `Error` passed as data is serialized with its name, message, stack, and cause. Do not log credentials, authorization headers, or sensitive request bodies.
 
 ## Child loggers
 
 ```ts
-const log = createLogger('Api');
-const authLog = log.child('auth'); // module becomes "Api:auth"
+const authLog = log.child('auth');
+authLog.warn('Session expired', { sessionId: 'example-session' });
 ```
 
-A child logger inherits its parent's level, production mode, and writer, so switching an app to `production: true` in one place still applies to every child logger created from it.
+The child uses the name `Api:auth` and inherits the parent's level, output mode, and writer.
 
-## Forwarding entries elsewhere
+## Forward entries to another destination
+
+A writer receives each entry in addition to the normal console output. This example collects entries for a test:
 
 ```ts
-const log = createLogger('Api', {
-  writer: async (entry) => {
-    await fetch('https://logs.example.com/ingest', {
-      method: 'POST',
-      body: JSON.stringify(entry),
-    });
-  },
+import { createLogger } from '@codexa/core/logger';
+
+const messages: string[] = [];
+const log = createLogger('Test', {
+  writer: (entry) => { messages.push(entry.message); },
 });
+
+log.info('Ready');
+console.log(messages); // ['Ready']
 ```
 
-`writer` receives every entry that passes the level filter, in addition to the normal console output, not instead of it. A writer that throws, or whose returned Promise rejects, is caught and logged on its own, it never breaks the log call that triggered it. This is the extension point for forwarding logs to a file, a database, or a service like Cloudflare Analytics Engine, runtime-neutral since it is just a function you provide.
-
-<Cards>
-  <Card title="Environment Variables" href="/docs/configuration/environment-variables" description="loadEnv() logs which .env files it found through this same logger." />
-  <Card title="Dispatch & Lifecycle" href="/docs/http/dispatch-and-lifecycle" description="Where an unhandled request error gets logged automatically." />
-</Cards>
+A writer can return a promise. Log calls do not wait for it. Codexa logs writer exceptions and rejected promises without throwing from the original log call. Use a destination that manages buffering and shutdown when delivery must be reliable.

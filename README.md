@@ -1,6 +1,6 @@
-# Codexa Core Docs
+# Codexa Documentation
 
-The official documentation site for [Codexa Core](https://github.com/Codexa-by-HQ/codexa-core), a modular, plugin-first toolkit for building Deno backends.
+Documentation for the separately released [Codexa packages](https://jsr.io/@codexa): HTTP, Core, Bus, OpenAPI, SDK, and CLI. HTTP dispatch uses Web APIs. Other features can require Deno.
 
 Live at: [https://codexa-docs.vercel.app](https://codexa-docs.vercel.app)
 
@@ -18,11 +18,12 @@ Open [http://localhost:3000](http://localhost:3000).
 ## Scripts
 
 | Command             | Purpose                                      |
-| -------------------- | --------------------------------------------- |
+| --- | --- |
 | `npm run dev`        | Start the local dev server (Turbopack)       |
 | `npm run build`      | Production build                             |
 | `npm run start`      | Serve a production build                     |
 | `npm run types:check`| Generate route types, then type-check        |
+| `npm run docs:check` | Check internal links, example JSON, and prose rules |
 | `npm run lint`       | Lint with Biome                              |
 | `npm run format`     | Format with Biome                            |
 
@@ -38,13 +39,17 @@ public/                 Static assets: logo, favicons
 
 ## Content
 
-Each page lives at `content/docs/en/<path>.mdx` with frontmatter (`title`, `description`, optional `icon`). Sidebar grouping and ordering come from the `meta.json` file in each folder, top-level sections use the `---Label---` separator syntax.
+Each page lives at `content/docs/en/<path>.mdx` with frontmatter (`title`, `description`, optional `icon`). Sidebar grouping and ordering come from the `meta.json` file in each folder. Keep navigation entries free of decorative separators.
+
+The source loader groups Core features under `Core` without changing their existing routes. The Core overview explains memory, Redis, and Deno KV stores and links to the other public subpaths.
 
 Only `en` has real content today. `ar`, `ur`, `fr`, and `nl` are wired up through `fumadocs-core/i18n` but not yet translated.
 
 ## Deployment
 
-Deployed on Vercel. No custom Build/Output Directory overrides are needed, Vercel's Next.js framework preset handles this project as-is. Set `NEXT_PUBLIC_SITE_URL` to the production domain so canonical URLs, the sitemap, and OG images resolve correctly instead of falling back to `localhost:3000`.
+Deployed on Vercel. Its Next.js framework preset handles the build and output directories. Set `NEXT_PUBLIC_SITE_URL` to the production domain if it differs from `https://codexa-docs.vercel.app`. Canonical URLs, the sitemap, robots output, and social metadata share that setting.
+
+The sitemap includes the available English documentation. The unfinished OAuth guide is marked noindex and excluded from the sitemap. Markdown exports use an `X-Robots-Tag` header to keep them from competing with the HTML pages in search results. Benchmark downloads bypass locale routing.
 
 ## License
 

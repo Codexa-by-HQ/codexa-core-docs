@@ -3,10 +3,12 @@ title: "Plugins"
 description: "The shape of a plugin, what setup(scope, config) can do, and the rules around naming and dependencies."
 ---
 
-A plugin is a plain object with a name and a `setup` function. `definePlugin` does not transform the object you pass it. Its only job is to help TypeScript infer the plugin's name, config type, and dependencies correctly.
+A plugin groups related routes, middleware, services, and hooks. Use `definePlugin` to give that group a name and typed configuration. Install it in an app with `app.install`.
+
+Install `@codexa/http` before using this example. It registers two routes on an app, without starting a server.
 
 ```ts
-import { createApp, definePlugin } from '@codexa/core/http';
+import { createApp, definePlugin } from '@codexa/http';
 
 export const notesPlugin = definePlugin({
   name: 'notes',
@@ -21,7 +23,10 @@ export const notesPlugin = definePlugin({
       method: 'POST',
       path: '/notes',
       handler: async (ctx) => {
-        const body = await ctx.request.json();
+        const body = await ctx.request.json().catch(() => undefined);
+        if (!body || typeof body.text !== 'string' || body.text.trim() === '') {
+          return ctx.json({ error: 'text is required' }, { status: 400 });
+        }
         const note = { id: crypto.randomUUID(), text: body.text };
         notes.push(note);
         return ctx.json(note, { status: 201 });
@@ -41,13 +46,14 @@ export const notesPlugin = definePlugin({
 const app = createApp().install(notesPlugin);
 ```
 
+Install `@codexa/http` before using this example. The notes are stored only in this process and disappear on restart. Add authentication, request limits, and persistent storage before using it for private or durable data.
+
 ## What a plugin owns
 
 | Field | Purpose |
 | --- | --- |
 | `name` | A unique identifier. Other plugins reference it in `dependsOn` to depend on it. |
 | `metadata` | Optional `description`, `author`, `license`, `repository`, and `tags`, useful for your own tooling and for [`inspect()`](/docs/http/inspection-and-tags). |
-| `versionHeader` | The request header used to select between [versioned routes](/docs/http/versioned-routes) this plugin registers. Defaults to `X-Version`. |
 | `dependsOn` | Plugin names this plugin is allowed to read services from. See [Typed Config & Services](/docs/http/typed-config-and-services). |
 | `setup(scope, config)` | Where routes, middleware, hooks, and exposed services are registered. |
 
@@ -62,16 +68,17 @@ A plugin name cannot be empty and cannot contain whitespace. This is enforced at
 `setup(scope, config)` cannot be declared `async`, and cannot return a Promise.
 
 ```ts
-// Throws immediately: "Plugin setup returned a Promise."
-definePlugin({
+// Installing this plugin throws because setup returns a Promise.
+const brokenPlugin = definePlugin({
   name: 'broken',
-  async setup(scope) {
-    await connectToDatabase();
+  async setup() {
+    await Promise.resolve();
   },
 });
+createApp().install(brokenPlugin);
 ```
 
-Codexa Core calls every plugin's `setup` while the app is being assembled, before anything is served, and needs that step to stay synchronous and predictable. For work that has to run before the app accepts traffic, such as opening a database connection, two patterns handle it:
+Codexa calls `setup` during installation. For asynchronous startup, use one of these patterns:
 
 - Create the connection outside `setup`, and hand the plugin an already connected client through its install config. Covered in [Resource Composition](/docs/http/resource-composition).
 - Run the work inside `app.boot(async () => { ... })`. Covered in [Dispatch & Lifecycle](/docs/http/dispatch-and-lifecycle).
@@ -81,36 +88,42 @@ Codexa Core calls every plugin's `setup` while the app is being assembled, befor
 Plugins install in the order you call `install`. If one plugin depends on another through `dependsOn`, the dependency must already be installed.
 
 ```ts
-export const authPlugin = definePlugin({
-  name: 'auth',
-  setup(scope) { /* exposes a verifyToken service */ },
+const catalogPlugin = definePlugin({
+  name: 'catalog',
+  setup(scope) {
+    scope.route({ method: 'GET', path: '/catalog', handler: (ctx) => ctx.json([]) });
+  },
 });
 
-export const notesPlugin = definePlugin({
-  name: 'notes',
-  dependsOn: ['auth'] as const,
-  setup(scope) { /* can call scope.getService('auth', 'verifyToken') */ },
+const storefrontPlugin = definePlugin({
+  name: 'storefront',
+  dependsOn: ['catalog'] as const,
+  setup(scope) {
+    scope.route({ method: 'GET', path: '/storefront', handler: (ctx) => ctx.json({ ready: true }) });
+  },
 });
 
 const app = createApp()
-  .install(authPlugin)   // installed first
-  .install(notesPlugin); // depends on auth, so auth must already be installed
+  .install(catalogPlugin)
+  .install(storefrontPlugin);
 ```
 
 `install` checks three things immediately, before `setup` even runs, rather than deferring any of them to boot time.
 
-- **Unique names.** A plugin name can only be installed once. Installing `notes` a second time throws.
+- **Unique names.** A plugin name can only be installed once. Installing `catalog` a second time throws.
 - **No cycles.** A plugin cannot install itself, directly or through a chain of dependencies. Circular installation throws.
-- **Dependencies come first.** Every plugin listed in `dependsOn` must already be installed. Installing `notes` before `auth` throws, even though `notes` never calls `getService` during `setup` itself.
+- **Dependencies come first.** Installing `storefront` before `catalog` throws, even if setup does not read any catalog services.
 
 `plugin` is available as a shorter alias for `definePlugin`, if you prefer it.
 
 ```ts
-import { plugin } from '@codexa/core/http';
+import { plugin } from '@codexa/http';
 
 export const notesPlugin = plugin({
   name: 'notes',
-  setup(scope) { /* ... */ },
+  setup(scope) {
+    scope.route({ method: 'GET', path: '/notes', handler: (ctx) => ctx.json([]) });
+  },
 });
 ```
 

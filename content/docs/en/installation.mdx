@@ -1,110 +1,129 @@
 ---
 title: "Installation"
-description: "Install Codexa Core from JSR for Deno, npm, pnpm, Yarn, or Bun."
+description: "Install the standalone Codexa packages your application needs from JSR."
 icon: "Download"
 ---
 
 import { Tab, Tabs } from 'fumadocs-ui/components/tabs';
 
-Codexa Core is published on [JSR as `@codexa/core`](https://jsr.io/@codexa/core). JSR serves both Deno style and npm style package managers from one registry, so the same package installs cleanly across runtimes.
+Codexa packages are published separately on [JSR](https://jsr.io/@codexa). Start with `@codexa/http` for an HTTP application. Add other packages only when your project needs them.
 
 ## Requirements
 
-Codexa Core targets Deno as its primary runtime. Install the latest stable release of Deno before you continue.
+The examples on this site use Deno unless another runtime is named. Install Deno before following those examples. HTTP dispatch also works with Bun, Cloudflare Workers, and a Fetch-compatible Node.js adapter.
 
-<Callout type="info">
-  Some parts of the framework, such as the Deno KV store mode and the local disk storage provider, use Deno specific APIs directly and only run on Deno. The HTTP layer itself does not, and is covered in [Introduction](/docs).
-</Callout>
+Core's environment loader, local storage, and KV features use Deno APIs. CLI and SDK generation workflows require Deno and the subprocess tools they invoke. Installing a package through npm does not make those operations runtime-neutral.
 
-## Install
+## Install HTTP
 
 <Tabs items={['Deno', 'npm', 'pnpm', 'Yarn', 'Bun']}>
-
 <Tab value="Deno">
 
-```bash
-deno add jsr:@codexa/core
+```sh
+deno add jsr:@codexa/http
 ```
 
-Adds `@codexa/core` to the `imports` field of your project's `deno.json`.
-
 </Tab>
-
 <Tab value="npm">
 
-```bash
-npx jsr add @codexa/core
+```sh
+npx jsr add @codexa/http
 ```
 
 </Tab>
-
 <Tab value="pnpm">
 
-```bash
-pnpm dlx jsr add @codexa/core
+```sh
+pnpm dlx jsr add @codexa/http
 ```
 
 </Tab>
-
 <Tab value="Yarn">
 
-```bash
-yarn dlx jsr add @codexa/core
+```sh
+yarn dlx jsr add @codexa/http
 ```
 
 </Tab>
-
 <Tab value="Bun">
 
-```bash
-bunx jsr add @codexa/core
+```sh
+bunx jsr add @codexa/http
 ```
 
 </Tab>
-
 </Tabs>
 
-Every option adds `@codexa/core` to your project, ready to import a subpath.
+These commands select an eligible stable release and record dependency information in your project. Use a version suffix when you need a specific release, such as `jsr:@codexa/http@2.2.0`. Native `jsr:` specifiers do not accept `@latest`.
 
 ```ts
-import { createApp, definePlugin } from '@codexa/core/http';
+import { createApp, definePlugin } from '@codexa/http';
 ```
 
-Deno also accepts a `jsr:` specifier directly, with no install step first.
+Follow [Quick Start](/docs/quick-start) to create and run the application.
+
+## Add other packages
+
+| Package | Install when you need |
+| --- | --- |
+| `@codexa/core` | Configuration, stores, caching, storage, or utilities |
+| `@codexa/bus` | Local events or Redis Pub/Sub |
+| `@codexa/openapi` | OpenAPI generation from HTTP metadata |
+| `@codexa/sdk` | Programmatic SDK generation |
+| `@codexa/cli` | Plugin installation or SDK commands |
+
+For example, an API using a store and generated OpenAPI documentation needs:
+
+```sh
+deno add jsr:@codexa/http jsr:@codexa/core jsr:@codexa/openapi
+```
+
+Import Core APIs from their subpaths:
 
 ```ts
-import { createApp, definePlugin } from 'jsr:@codexa/core/http';
+import { createStore } from '@codexa/core/store';
+import { generateOpenApiDocument } from '@codexa/openapi';
 ```
-
-<Callout type="warn">
-  Starting a server on Node.js still needs a Fetch API adapter, such as `@hono/node-server`, since Node does not accept a `fetch` handler the way Deno and Bun do. See [Runs wherever the Fetch API runs](/docs#runs-wherever-the-fetch-api-runs) in the introduction for a working example.
-</Callout>
 
 ## Import maps
 
-A project that manages its imports through `deno.json` or `package.json` can list only the subpaths it actually uses, and add more as the project grows.
+Map each package or subpath you import. This example pins the reviewed releases:
 
 ```json title="deno.json"
 {
   "imports": {
-    "@codexa/core/http": "jsr:@codexa/core/http",
-    "@codexa/core/config": "jsr:@codexa/core/config",
-    "@codexa/core/store": "jsr:@codexa/core/store"
+    "@codexa/http": "jsr:@codexa/http@2.2.0",
+    "@codexa/core/store": "jsr:@codexa/core@2.1.0/store",
+    "@codexa/openapi": "jsr:@codexa/openapi@1.2.1"
   }
 }
 ```
 
-The full subpath list is on the [Introduction](/docs) page.
+## Install the CLI
 
-## What you get
+SDK commands invoke npm and a package manager. Plugin commands invoke Git and Deno. Grant the launcher permissions for those operations:
 
-- **Package**: `@codexa/core`
-- **Registry**: [jsr.io/@codexa/core](https://jsr.io/@codexa/core)
-- **Source**: [github.com/Codexa-by-HQ/codexa-core](https://github.com/Codexa-by-HQ/codexa-core)
-- **License**: MIT
-- **Runtimes**: Deno, Node.js, Bun, and browsers, confirmed by JSR's own compatibility check
+```sh
+deno install --global --allow-read --allow-write --allow-env --allow-run --name codexa jsr:@codexa/cli
+```
 
-<Cards>
-  <Card title="Quick Start" href="/docs/quick-start" description="Build a small application and run it end to end." />
-  <Card title="HTTP Overview" href="/docs/http/overview" description="The app lifecycle: boot, dispatch, and shutdown." />
-</Cards>
+See [CLI](/docs/cli) for project tasks, local plugin sources, and SDK commands. Keep OpenAPI module exports free of startup side effects. See the CLI guide for its document loader permissions.
+
+## Update an existing project
+
+Replace the former Core HTTP, Bus, OpenAPI, SDK, and CLI imports using the [migration table](/docs#migrating-older-imports). Install replacement packages before removing old mappings.
+
+Update installed packages independently:
+
+```sh
+deno update @codexa/http
+deno update --latest @codexa/http
+```
+
+`deno update` respects compatible ranges. `--latest` can move across major versions. Keep the lockfile in version control and review breaking changes before deploying. Dependency age settings can delay a newly released version. See the [Deno update reference](https://docs.deno.com/runtime/reference/cli/update/).
+
+To select the reviewed OpenAPI and SDK releases explicitly:
+
+```sh
+deno add jsr:@codexa/openapi@1.2.1 jsr:@codexa/sdk@1.2.1
+```

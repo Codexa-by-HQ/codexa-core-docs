@@ -1,6 +1,10 @@
 ---
-title: "OAuth"
-description: "The official Codexa OAuth plugin."
+title: "OAuth Integration"
+description: "Find the installation and integration prerequisites for an OAuth plugin."
 ---
 
-We will add this soon.
+OAuth integration requires a plugin-specific contract for provider credentials, callback URLs, session storage, and exported services. This page does not yet contain a verified guide for an OAuth plugin release.
+
+Use the [CLI guide](/docs/cli) to understand source installation and the [plugin guide](/docs/http/plugins) to register an imported plugin. Before adopting a plugin, check that its documented release supports `@codexa/http` 2.x and the Core modules your application uses. The former Core HTTP subpath is no longer available in Core 2.1.0.
+
+A plugin's README and release configuration must supply the actual entrypoint, required config fields, and authentication flow. Do not infer those fields from the general HTTP plugin API.

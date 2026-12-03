@@ -38,42 +38,25 @@ function GithubIcon(props: SVGProps<SVGSVGElement>) {
 const runtimes = ['Deno', 'Bun', 'Cloudflare Workers', 'Node.js'];
 
 const stats = [
-  { icon: Package, value: '16', label: 'focused subpaths' },
-  { icon: Globe, value: '4', label: 'runtimes supported' },
-  { icon: BadgeCheck, value: '100%', label: 'JSR score' },
+  { icon: Package, value: '6', label: 'separate packages' },
+  { icon: Globe, value: 'Fetch', label: 'HTTP dispatch' },
+  { icon: BadgeCheck, value: 'MIT', label: 'license' },
 ];
 
-const subpaths = [
-  'http',
-  'openapi',
-  'config',
-  'bus',
-  'store',
-  'cache',
-  'storage',
-  'providers',
-  'logger',
-  'crypto',
-  'hash',
-  'device',
-  'ttl',
-  'response',
-  'query',
-  'cli',
-];
+const packages = ['@codexa/http', '@codexa/core', '@codexa/bus', '@codexa/openapi', '@codexa/sdk', '@codexa/cli'];
 
 const features = [
   {
     icon: Blocks,
     title: 'Plugin-first architecture',
     description:
-      'Every route, middleware, and background job is owned by a plugin with its own name, lifecycle hooks, and metadata.',
+      'Plugins group routes, middleware, services, and lifecycle hooks.',
   },
   {
     icon: Cable,
     title: 'Typed service exposure',
     description:
-      'A plugin only reaches another through dependsOn and exposeService, so a growing app stays predictable instead of tangled.',
+      'Declare plugin dependencies and share selected services through typed contracts.',
   },
   {
     icon: Waypoints,
@@ -83,21 +66,21 @@ const features = [
   },
   {
     icon: Braces,
-    title: 'Real OpenAPI 3.1 documents',
+    title: 'OpenAPI documents',
     description:
-      'Generate a spec straight from your route metadata, no separate annotation layer or schema duplication.',
+      'Generate OpenAPI documents from route metadata, Zod schemas, or JSON Schema.',
   },
   {
     icon: HardDrive,
     title: 'One storage interface, four providers',
     description:
-      'Local disk, S3, Cloudinary, and ImageKit behind the same upload, delete, and signed-URL API.',
+      'Upload and manage files through local, S3, Cloudinary, or ImageKit providers. Capabilities vary by provider.',
   },
   {
     icon: Radio,
     title: 'Local or distributed event bus',
     description:
-      'Start in-process with zero setup, then hand it a Redis client to make emit cross-process without changing call sites.',
+      'Use @codexa/bus for local events. Opt into Redis publication for calls that need cross-process delivery.',
   },
   {
     icon: Route,
@@ -109,7 +92,7 @@ const features = [
     icon: Terminal,
     title: 'A CLI for plugin distribution',
     description:
-      'Pull a plugin’s source from a pinned Git ref into your project, with full rollback if any step fails.',
+      'Install plugin source from a local directory or a pinned Git ref. The installer reports failures and attempts rollback.',
   },
 ];
 
@@ -123,12 +106,12 @@ const steps = [
   {
     n: '02',
     title: 'Install it into an app',
-    body: 'createApp takes as many plugins as your app needs, each isolated behind its own name.',
+    body: 'Call install for each plugin, passing its configuration when required.',
     code: 'createApp().install(plugin)',
   },
   {
     n: '03',
-    title: 'Ship app.dispatch anywhere',
+    title: 'Connect a runtime server',
     body: 'Hand dispatch to Deno.serve, Bun.serve, a Cloudflare Worker, or call it directly in a test.',
     code: 'Deno.serve(app.dispatch)',
   },
@@ -166,7 +149,7 @@ export default function HomePage() {
         <div className="mx-auto flex max-w-4xl flex-col items-center px-6 py-20 text-center sm:py-28">
           <span className="mb-6 inline-flex items-center gap-2 rounded-full border border-fd-border bg-fd-card px-3 py-1 text-xs font-medium text-fd-muted-foreground">
             <span className="size-1.5 rounded-full bg-fd-primary" />
-            Published on JSR &middot; @codexa/core
+            Six packages published on JSR
           </span>
 
           <h1 className="text-4xl font-extrabold leading-[1.1] tracking-tight text-fd-foreground sm:text-6xl">
@@ -176,13 +159,13 @@ export default function HomePage() {
             </span>{' '}
             framework
             <br />
-            for building Deno APIs
+            for building HTTP APIs
           </h1>
 
           <p className="mt-6 max-w-2xl text-balance text-lg text-fd-muted-foreground">
-            A plugin-first HTTP framework for Deno. Every route, middleware,
-            and service is a plugin with its own lifecycle, and the same app
-            runs unchanged on Bun, Cloudflare Workers, and Node.js.
+            Separate packages for HTTP, backend utilities, events, OpenAPI,
+            and SDK generation. HTTP dispatch uses Web APIs and works with
+            Deno, Bun, Cloudflare Workers, and a Node.js Fetch adapter.
           </p>
 
           <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
@@ -227,7 +210,7 @@ export default function HomePage() {
 
           <div className="mt-12 flex flex-col items-center gap-3">
             <span className="text-xs font-medium uppercase tracking-widest text-fd-muted-foreground">
-              Runs wherever the Fetch API runs
+              HTTP dispatch across runtimes
             </span>
             <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-base font-medium text-fd-foreground">
               {runtimes.map((runtime, index) => (
@@ -280,7 +263,7 @@ export default function HomePage() {
 
           <CodeWindow filename="main.ts">
             {kw('import')} {'{ createApp, definePlugin }'} {kw('from')}{' '}
-            {str("'@codexa/core/http'")}
+            {str("'@codexa/http'")}
             {'\n\n'}
             {kw('const')} healthPlugin = {kw('definePlugin')}({'{'}
             {'\n'}
@@ -307,7 +290,7 @@ export default function HomePage() {
             {kw('const')} app = {kw('createApp')}({str("'api'")}
             ).install(healthPlugin);
             {'\n\n'}
-            {cm('// runs the same way on Deno, Bun, and Workers')}
+            {cm('// Deno server adapter')}
             {'\n'}
             Deno.serve(app.dispatch);
           </CodeWindow>
@@ -318,15 +301,15 @@ export default function HomePage() {
       <section className="border-b border-fd-border">
         <div className="mx-auto max-w-6xl px-6 py-16">
           <p className="text-center text-xs font-medium uppercase tracking-wider text-fd-muted-foreground">
-            One package, sixteen focused subpaths
+            Six separately released packages
           </p>
           <div className="mt-6 flex flex-wrap justify-center gap-2">
-            {subpaths.map((path) => (
+            {packages.map((path) => (
               <span
                 key={path}
                 className="rounded-full border border-fd-border bg-fd-card px-3 py-1.5 font-mono text-xs text-fd-foreground"
               >
-                @codexa/core/{path}
+                {path}
               </span>
             ))}
           </div>
@@ -372,27 +355,28 @@ export default function HomePage() {
       </section>
 
       {/* Benchmarks */}
-      <section className="border-b border-fd-border bg-fd-card/40">
+      <section id="benchmarks" className="border-b border-fd-border bg-fd-card/40">
         <div className="mx-auto max-w-3xl px-6 py-20">
           <div className="mx-auto max-w-2xl text-center">
             <h2 className="text-2xl font-bold text-fd-foreground sm:text-3xl">
-              HTTP benchmarks with JetRouter
+              HTTP benchmarks
             </h2>
             <p className="mt-4 text-fd-muted-foreground">
-              The local JetRouter-based build measured alongside Express, Oak,
-              Fastify, Hono, NestJS, and Thunder. See every workload, the raw
-              Deno baseline, and measured variation in the benchmark docs.
+              <code className="font-mono text-sm">GET /users/:id</code>
             </p>
           </div>
 
-          <div className="mt-12">
+          <div className="mt-8">
             <BenchmarkChart
-              excludeKeys={['deno-control']}
-              onlyEndpoint="hello"
+              onlyEndpoint="user"
+              compact
             />
           </div>
 
           <div className="mt-8 text-center">
+            <p className="mb-3 text-xs text-fd-muted-foreground">
+              Median responses/s. Local measurements vary.
+            </p>
             <Link
               href={`${docsRoute}/benchmarks`}
               className="inline-flex items-center gap-1.5 text-sm font-semibold text-fd-primary hover:underline"
@@ -441,15 +425,14 @@ export default function HomePage() {
       <section>
         <div className="mx-auto flex max-w-4xl flex-col items-center px-6 py-24 text-center">
           <h2 className="text-3xl font-bold text-fd-foreground sm:text-4xl">
-            Build your first plugin in three minutes
+            Create an HTTP application
           </h2>
           <p className="mt-4 max-w-xl text-fd-muted-foreground">
             Published on JSR at{' '}
             <code className="rounded bg-fd-muted px-1.5 py-0.5 font-mono text-sm">
-              @codexa/core
+              @codexa/http
             </code>
-            , with a JSR score of 100 percent and support confirmed for
-            Deno, Node.js, Bun, and browsers.
+            , with backend utilities and tooling available as separate packages.
           </p>
           <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
             <Link

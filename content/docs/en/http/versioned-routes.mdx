@@ -1,101 +1,91 @@
 ---
 title: "Versioned Routes"
-description: "Register more than one implementation of the same route, selected by a header, without breaking the unversioned one."
+description: "Register route versions selected by an explicit request header."
 ---
 
-Versioning in Codexa Core is a header, not a URL prefix. A plugin declares which header it reads with `versionHeader`, and registers a versioned route with `scope.version(v).route(...)`.
+Use versioned routes when clients need different implementations at the same method and path. Call `scope.version(version, header)` inside a plugin. Both arguments are required. The version header is configured on the versioned scope, rather than on the plugin definition.
 
-```ts
-import { definePlugin } from '@codexa/core/http';
+## Register two implementations
 
-export const catalogPlugin = definePlugin({
+Install `@codexa/http` as described in [Installation](/docs/installation). This complete Deno application serves an unversioned route and a version selected by `X-Catalog-Version`.
+
+```ts title="main.ts"
+import { createApp, definePlugin } from '@codexa/http';
+
+const catalogPlugin = definePlugin({
   name: 'catalog',
-  versionHeader: 'X-Catalog-Version',
   setup(scope) {
     scope.route({
       method: 'GET',
       path: '/catalog/items',
-      handler: (ctx) => ctx.json({ version: '1.0.0', items: [] }),
+      handler: (ctx) => ctx.json({ version: '1', items: [] }),
       options: { name: 'catalog.items.v1', tags: ['catalog'] },
     });
 
-    scope.version('2.0.0').route({
+    scope.version('2', 'X-Catalog-Version').route({
       method: 'GET',
       path: '/catalog/items',
-      handler: (ctx) => ctx.json({ version: '2.0.0', items: [], total: 0 }),
+      handler: (ctx) => ctx.json({ version: '2', items: [], total: 0 }),
       options: { name: 'catalog.items.v2', tags: ['catalog'] },
     });
   },
 });
+
+const app = createApp().install(catalogPlugin);
+await app.boot();
+Deno.serve({ port: 8000 }, app.dispatch);
 ```
 
-`GET /catalog/items` now has two implementations at the same path. Which one runs depends on the `X-Catalog-Version` header the caller sends.
+Run `deno run --allow-net main.ts`, then compare the responses:
 
-```bash
+```sh
 curl http://localhost:8000/catalog/items
-# no header, serves the unversioned route
-
-curl -H "X-Catalog-Version: 2.0.0" http://localhost:8000/catalog/items
-# serves the v2 route
+curl -H "X-Catalog-Version: 2" http://localhost:8000/catalog/items
 ```
 
-`versionHeader` defaults to `X-Version` if a plugin does not set its own. Each plugin owns its version header independently, so two plugins can use different header names without conflict.
+The first request returns version `1`. The second returns version `2`.
 
-## How a request picks a version
+## Version selection
 
-For a given method and path, Codexa Core groups every registered route, versioned and unversioned, into one bucket. A request is resolved against that bucket in order.
+For each matched method and path:
 
-1. If the plugin's version header is present on the request, and its value matches a registered version, that versioned route runs.
-2. If the header is present but its value does not match any registered version, the request is treated as not found, even if an unversioned route exists at the same path. A caller asking for a version that does not exist does not silently fall back.
-3. If the header is absent entirely, the unversioned route runs, if one was registered.
+1. With no recognized version header, the unversioned route runs if one exists.
+2. With a recognized header, its value must exactly match a registered version.
+3. An unknown version returns the not-found response, even if an unversioned route exists.
+4. If multiple headers select different registered implementations at that method and path, the request is ambiguous and returns the not-found response.
 
-<Callout type="warn">
-  A version that does not exist results in a 404, not a fallback to the unversioned route. Only a completely missing header falls back.
-</Callout>
+Header names are case-insensitive. Version values are exact strings. There is no version range matching or automatic selection of the newest version.
 
-## Duplicate routes
-
-A route is uniquely identified by its method, path, and version together, so the same method and path can be registered once unversioned and once per version, but never registered twice for the same version.
+The exported `DEFAULT_VERSION_HEADER` is `'X-Version'`. Passing it is still explicit:
 
 ```ts
-scope.version('2.0.0').route({ method: 'GET', path: '/catalog/items', /* ... */ });
-scope.version('2.0.0').route({ method: 'GET', path: '/catalog/items', /* ... */ }); // throws: Duplicate route
-```
+import { DEFAULT_VERSION_HEADER } from '@codexa/http';
 
-## Versioned parameters and metadata
-
-A versioned route accepts the same `options` as any other route, including `openapi` metadata for documenting the version explicitly.
-
-```ts
-import { zod } from '@codexa/core/providers/zod';
-
-scope.version('2.0.0').route({
+// Inside setup(scope):
+scope.version('2', DEFAULT_VERSION_HEADER).route({
   method: 'GET',
-  path: '/catalog/items/:id',
-  handler: (ctx) => ctx.json({ id: ctx.params.id }),
-  options: {
-    name: 'catalog.items.show.v2',
-    tags: ['catalog:item'],
-    openapi: {
-      summary: 'Get catalog item',
-      params: zod.object({ id: zod.string() }),
-      responses: { 200: { description: 'Catalog item returned' } },
-    },
-  },
+  path: '/status',
+  handler: (ctx) => ctx.json({ version: '2' }),
 });
 ```
 
-See [Generating Documents](/docs/openapi/generating-documents) for how `versionedPathStrategy` turns this into a distinct path in the generated OpenAPI document.
+## Duplicate routes
 
-## Mounting a versioned router
+Versioned route identity includes the HTTP method, normalized path, version, and case-insensitive header name. An unversioned route can coexist with versioned routes. Registering the same identity twice throws during installation.
 
-`version(v).mount(router)` mounts every route in a router under that version, the same way [Routers](/docs/http/routers) covers for unversioned mounting.
+Avoid defining equivalent parameter patterns with different names at the same method. They describe the same incoming paths even when their route strings differ.
+
+## Mount a versioned router
+
+The versioned scope can mount a [router](/docs/http/routers) with or without a prefix:
 
 ```ts
-scope.version('2.0.0').mount('/api', catalogRouterV2);
+// catalogRouterV2 is a router created with createRouter().
+scope.version('2', 'X-Catalog-Version').mount('/api', catalogRouterV2);
 ```
 
-<Cards>
-  <Card title="Routers" href="/docs/http/routers" description="Reusable route collections, mounted with or without a version." />
-  <Card title="Generating Documents" href="/docs/openapi/generating-documents" description="How versioned routes appear in a generated OpenAPI document." />
-</Cards>
+Each mounted route receives that version and header. Subsequent unversioned routes should be registered on the original `scope`.
+
+## Document route versions
+
+Versioned routes accept the same `options.openapi` metadata as other routes. [OpenAPI generation](/docs/openapi/generating-documents#versioned-routes) records the header and defaults to distinct documentation paths. The generated SDK sends the version header and calls the original HTTP path.

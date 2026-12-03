@@ -1,26 +1,30 @@
 ---
 title: "Query Parser"
-description: "Parse a query string into a nested object, including repeated keys and bracket notation."
+description: "Parse nested query parameters and repeated values with Codexa Core's qs wrapper."
 ---
 
-`ctx.query` inside a route handler is a plain `URLSearchParams`, which has no concept of nesting or repeated-key arrays. `parseQueryParams` fills that gap for a query string with real structure.
+`parseQueryParams` from `@codexa/core/query` converts a query string into an object. Use it for bracket notation such as `sort[field]=name`. For simple keys and repeated values, HTTP's `ctx.query` already provides `URLSearchParams.get` and `getAll`.
+
+Install `@codexa/core` before using the parser.
 
 ```ts
 import { parseQueryParams } from '@codexa/core/query';
 
-parseQueryParams('page=1&limit=20&sort[field]=name');
-// { page: '1', limit: '20', sort: { field: 'name' } }
+console.log(parseQueryParams('page=1&sort[field]=name'));
+// { page: '1', sort: { field: 'name' } }
 
-parseQueryParams('tags[]=a&tags[]=b');
+console.log(parseQueryParams('tags[]=a&tags[]=b'));
 // { tags: ['a', 'b'] }
 
-parseQueryParams('?page=1'); // leading "?" is stripped automatically
+console.log(parseQueryParams('?page=1'));
 // { page: '1' }
 ```
 
-Every value comes back as a string, or nested strings, `parseQueryParams` does no type coercion. Convert `page` to a number yourself, or validate the whole result with a Zod schema, the same schema you would also use for [OpenAPI](/docs/openapi/generating-documents) query documentation.
+A leading `?` is removed. The parser does not convert strings to numbers or validate their meaning. Validate parsed data before using it in a database query or access-control decision.
 
 ## In a route handler
+
+This fragment belongs inside a plugin's `setup(scope)`. Import `parseQueryParams` as shown above.
 
 ```ts
 scope.route({
@@ -28,21 +32,22 @@ scope.route({
   path: '/products',
   handler: (ctx) => {
     const query = parseQueryParams(ctx.url.search);
-    // query.filters?.status, query.sort, etc.
     return ctx.json({ query });
   },
 });
 ```
 
-## Passing options through
+A request to `/products?sort[field]=name` returns the nested `sort` object inside `query`.
 
-`parseQueryParams` accepts the same options `qs` itself does, as a second argument, for cases the defaults do not cover.
+## Limit parsing depth and parameter count
+
+The optional second argument accepts `qs` parse options:
 
 ```ts
-parseQueryParams(search, { depth: 3, parameterLimit: 50 });
+const query = parseQueryParams('filters[status]=active&page=1', {
+  depth: 3,
+  parameterLimit: 50,
+});
 ```
 
-<Cards>
-  <Card title="Response Helpers" href="/docs/http/response-helpers" description="ctx.query as a plain URLSearchParams, and everything ctx can build." />
-  <Card title="Providers" href="/docs/providers" description="The qs package this parser is built on." />
-</Cards>
+These options limit parsing work. They do not replace application validation. See [Providers](/docs/providers) for the underlying `qs` exports.

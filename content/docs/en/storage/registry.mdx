@@ -1,59 +1,45 @@
 ---
-title: "Registry"
-description: "Named storage managers, useful when a project uploads to more than one provider or bucket."
+title: "Storage Registry"
+description: "Keep named storage managers for different destinations."
 ---
 
-`createStorageRegistry()` holds several independently configured storage managers under a name, useful when different kinds of assets go to different places, avatars on ImageKit, invoices on S3, for example.
+`createStorageRegistry()` from `@codexa/core/storage` holds named storage managers. Use it when different features need different providers, buckets, or local directories.
 
-```ts
+## Register managers
+
+Install `@codexa/core` in a Deno project. This example creates two local configurations without performing an upload:
+
+```ts title="storages.ts"
+import { buildStorageConfig } from '@codexa/core/config';
 import { createStorageRegistry } from '@codexa/core/storage';
 
-const storages = createStorageRegistry();
+export const storages = createStorageRegistry();
 
-const mediaStorage = storages.register('media', cloudinaryConfig);
-const invoiceStorage = storages.register('invoices', s3Config);
+storages.register('media', buildStorageConfig({
+  STORAGE_PROVIDER: 'local',
+  LOCAL_STORAGE_DIR: './uploads/media',
+}));
+storages.register('reports', buildStorageConfig({
+  STORAGE_PROVIDER: 'local',
+  LOCAL_STORAGE_DIR: './uploads/reports',
+}));
 
-await mediaStorage.upload(imageBytes, { folder: 'products' });
-await invoiceStorage.upload(pdfBytes, { folder: 'invoices' });
+console.log(storages.names());
+console.log(storages.get('media').providerType);
 ```
 
-Once registered, `storages.get('media')` from anywhere else in your code reaches the same manager, without threading it through function arguments or module-level exports by hand.
+Run `deno run --allow-env storages.ts`. Provider dependencies inspect environment variables during import. The example prints the two names and `local`. No directory is written until an operation needs it. Import this exported registry from other modules to share the same instances.
 
-## Reading the registry back
+Use [Storage Configuration](/docs/configuration/storage-config) to register cloud destinations instead.
 
-```ts
-storages.has('media');   // boolean
-storages.names();        // readonly string[]
-storages.get('media');   // throws if not registered
-```
+## Read and remove entries
 
-```ts
-storages.register('media', cloudinaryConfig);
-storages.register('media', cloudinaryConfig); // throws: Storage manager "media" is already registered.
-```
+`has(name)` returns a boolean. `names()` returns registered names. `get(name)` returns the manager or throws if missing. Registering an existing name throws.
 
-Registering the same name twice throws rather than silently replacing the first manager, the same rule [Store](/docs/store/registry) and [Event Bus](/docs/event-bus/overview) registries follow.
+`remove(name)` forgets the manager and returns it if present. `clear()` forgets all registered managers. These operations do not delete uploaded files.
 
-## Registering a custom adapter
+## Custom adapters and lifecycle
 
-`register` takes an optional third argument, an adapter instance, that bypasses provider auto-resolution entirely. Useful for a custom S3-compatible service `buildStorageConfig` does not have a preset for, or for swapping in a fake adapter in tests.
+`register(name, config, adapter?)` accepts an adapter implementing `StorageProvider` as its optional third argument. This bypasses automatic provider selection.
 
-```ts
-const invoiceStorage = storages.register('invoices', s3Config, new MyMinioAdapter(s3Config));
-```
-
-## No connections to close
-
-```ts
-storages.remove('media'); // drops the reference, returns the manager if it existed
-storages.clear();         // drops every reference
-```
-
-<Callout type="info">
-  Unlike a store or event bus registry, there is no `close` or `closeAll` here. A `StorageManager` does not hold a long-lived connection of its own, `remove` and `clear` only forget the registry's reference to it. If you built a custom adapter that does own a connection, such as a hand-rolled MinIO client, manage that connection's lifecycle in the plugin or app that created it, the same ownership rule covered in [Resource Composition](/docs/http/resource-composition).
-</Callout>
-
-<Cards>
-  <Card title="Overview" href="/docs/storage/overview" description="Uploading, deleting, and signed URLs, provider-agnostic." />
-  <Card title="Providers Reference" href="/docs/storage/providers-reference" description="The environment variables each config in this example needs." />
-</Cards>
+The registry has no `close` or `closeAll` method. Built-in managers do not own a persistent connection to close. If a custom adapter owns a connection, the code that creates it must close it. See [Resource Composition](/docs/http/resource-composition).

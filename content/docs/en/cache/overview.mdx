@@ -1,82 +1,82 @@
 ---
-title: "Overview"
-description: "A namespaced cache built on top of a store, with TTLs, tag-based invalidation, and a cache-aside helper."
+title: "Cache"
+description: "Cache values with namespaces, numeric TTLs, and tag-based invalidation."
 ---
 
-`createCache(namespace, options)` wraps a [store](/docs/store/overview) with cache semantics: a default TTL, key namespacing, and tags that let you invalidate many keys at once without tracking them yourself.
+`createCache(namespace, options)` from `@codexa/core/cache` adds key prefixes, a default TTL, and tag invalidation to a store. Use it for data that can be recomputed. Keep durable or authoritative data in the underlying database.
 
-```ts
+## Create a cache
+
+Install `@codexa/core` in a Deno project. This example uses an independent memory store and closes it when finished.
+
+```ts title="cache.ts"
 import { createStore } from '@codexa/core/store';
 import { createCache } from '@codexa/core/cache';
 
-const routeStore = await createStore({ mode: 'redis', redisClient: redis.getClient() });
-const usersCache = createCache('users', { defaultTtl: 300, store: routeStore });
+const backingStore = await createStore({ mode: 'memory' });
+const products = createCache('products', {
+  store: backingStore,
+  defaultTtl: 300,
+});
 
-const user = await usersCache.getOrSet(
-  'u1',
-  () => fetchUserFromDatabase('u1'),
-  { ttl: 600, tags: ['user:u1'] },
-);
-
-await usersCache.invalidateTag('user:u1');
+try {
+  const product = await products.getOrSet(
+    'notebook',
+    async () => ({ id: 'notebook', priceCents: 1200 }),
+    { ttl: 60, tags: ['catalog'] },
+  );
+  console.log(product);
+  await products.invalidateTag('catalog');
+  console.log(await products.get('notebook'));
+} finally {
+  await backingStore.close();
+}
 ```
 
-Every cache namespace captures its own store instance at creation time. Two caches with the same namespace name but different stores never share data, and omitting `store` falls back to the [default application store](/docs/store/legacy-store-api), which must already be initialized.
+Run `deno run cache.ts`. It prints the product, then `null` after invalidation. The compute function represents the source of the data, such as a database query.
 
-## Core operations
+## Options and operations
+
+All options are optional. `defaultTtl` defaults to `300` seconds. `prefix` defaults to `codexa_cache::<namespace>:`. Supply `store` to choose an already-created backing store.
 
 ```ts
-await usersCache.set('u1', userData, { ttl: 600, tags: ['user:u1'] });
-await usersCache.get<User>('u1');    // T | null
-await usersCache.has('u1');          // boolean
-await usersCache.del('u1');
+await products.set('notebook', { priceCents: 1200 }, { ttl: 60 });
+const product = await products.get<{ priceCents: number }>('notebook');
+const present = await products.has('notebook');
+await products.del('notebook');
 ```
 
-Keys are namespaced automatically, `usersCache.set('u1', ...)` actually stores under `codexa_cache::users:u1`, so two caches never collide even on a shared store. Override the prefix with `options.prefix` if you need a specific key shape.
+`get` returns `T | null`. `set` and `del` resolve without a value. `has` returns a boolean. TTL values are numeric seconds, not duration strings.
 
-## Cache-aside with getOrSet
+Two caches with the same namespace and backing store share keys. Different prefixes or independent stores isolate them.
+
+## Cache-aside behavior
+
+`getOrSet(key, compute, options?)` reads first. On a miss, it awaits `compute()`, stores its result, and returns it. Compute errors propagate and no result is cached.
+
+Concurrent misses can run the computation more than once. This helper does not provide a lock or deduplicate in-flight calls. A cached `null` is treated as a miss.
+
+## Tags and invalidation
+
+Provide `tags` when setting a value or computing it:
 
 ```ts
-const user = await usersCache.getOrSet(
-  'u1',
-  () => fetchUserFromDatabase('u1'),
-  { ttl: 600 },
-);
+await products.set('notebook', { priceCents: 1200 }, { tags: ['catalog', 'paper'] });
+await products.set('pen', { priceCents: 200 }, { tags: ['catalog'] });
+await products.invalidateTag('catalog');
+await products.invalidateTags(['catalog', 'paper']);
 ```
 
-Reads the cache first. On a miss, calls `compute()`, stores the result, and returns it, the standard cache-aside pattern in one call instead of a manual get-then-set.
+Invalidation deletes recorded keys and the tag index. Its numeric result includes deleted index keys, so it is not strictly a count of removed cached entries.
 
-## Tag-based invalidation
+Tag indexes use a read-modify-write list and are not an atomic distributed index. Their TTL is set when a key is first added to that list. Rewriting an already-listed key does not extend the index TTL. Use tags for best-effort cache invalidation, not for access control or correctness-critical revocation.
 
-A tag groups keys that should expire together, without you having to remember every key that belongs to a tag.
+## Clear a namespace
 
-```ts
-await usersCache.set('u1', user, { tags: ['user:u1', 'org:acme'] });
-await usersCache.set('u2', user2, { tags: ['org:acme'] });
+`await products.flush()` finds and deletes keys under the cache prefix, including tag indexes. It returns the deletion count. Large namespaces and Redis key scans can be expensive.
 
-await usersCache.invalidateTag('org:acme'); // removes both u1 and u2
-await usersCache.invalidateTags(['org:acme', 'user:u1']); // several tags at once
-```
+## Default cache
 
-<Callout type="info">
-  A tag is itself stored as a small key holding the list of tagged keys, with a TTL slightly longer than the entries it tracks (`ttl + 60` seconds), so the tag registry does not outlive its own entries by much, but also does not expire moments before them.
-</Callout>
+The exported `cache` uses namespace `global` and the default application store. A cache without an explicit `store` also uses that store. Call `initializeStore` before accessing it. Prefer an injected store when a plugin owns its cache.
 
-## Clearing a whole namespace
-
-```ts
-await usersCache.flush(); // deletes every key under this cache's prefix
-```
-
-## The default cache
-
-```ts
-import { cache } from '@codexa/core/cache';
-```
-
-A ready-made namespace, `'global'`, for quick one-off caching without setting up your own. Prefer a named `createCache` instance for anything owned by a specific plugin.
-
-<Cards>
-  <Card title="Store" href="/docs/store/overview" description="The interface a cache's backing store must implement." />
-  <Card title="Resource Composition" href="/docs/http/resource-composition" description="Passing a cache instance into a plugin through its install config." />
-</Cards>
+The cache has no cleanup method. Close the store in the code that created it. See [Store](/docs/store/overview) and [Resource Composition](/docs/http/resource-composition).

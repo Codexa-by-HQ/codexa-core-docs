@@ -1,103 +1,102 @@
 ---
-title: "Overview"
-description: "How a Codexa Core application is created, started, and stopped, and the rules that govern plugin installation."
+title: "HTTP Overview"
+description: "Build a Codexa HTTP app with plugins, JetRouter routing, middleware, and a Fetch-compatible request dispatcher."
 ---
 
-import {
-  Activity,
-  Boxes,
-  Braces,
-  Folder,
-  GitBranch,
-  Globe,
-  Puzzle,
-  Radio,
-  Route,
-  Shield,
-  ToggleLeft,
-  Waypoints,
-} from 'lucide-react';
+import { Mermaid } from '@/components/mermaid';
 
-An application starts with `createApp`, which returns an object you install plugins into. Nothing runs until the app is booted, either explicitly or on its first request. During boot, Codexa compiles a JetRouter matcher for the registered routes.
+`@codexa/http` provides routing, plugins, middleware, and a Fetch request dispatcher. Use it to build an HTTP API and connect it to your runtime's server. Core is a separate, optional package.
 
-## What the HTTP module gives you
+## Create an app
 
-<Cards>
-  <Card icon={<Puzzle />} title="Plugin-first" href="/docs/http/plugins" description="Every capability, routes, middleware, services, is a plugin with its own ownership boundary." />
-  <Card icon={<Waypoints />} title="Typed config & services" href="/docs/http/typed-config-and-services" description="Module augmentation gives a plugin's install config and exposed services full autocomplete." />
-  <Card icon={<Shield />} title="Provide and expose middleware" href="/docs/http/middleware" description="Plugin-scoped middleware selected by tag patterns, and route-inline middleware, both built on the same provide/expose split." />
-  <Card icon={<GitBranch />} title="Versioned routes" href="/docs/http/versioned-routes" description="Header-selected route versions, with a strict fallback rule instead of a silent guess." />
-  <Card icon={<ToggleLeft />} title="Runtime route control" href="/docs/http/inspection-and-tags" description="inspect() the live route table, and enableByTags/disableByTags routes after boot, no redeploy needed." />
-  <Card icon={<Braces />} title="OpenAPI generation" href="/docs/openapi/generating-documents" description="A real OpenAPI 3.1 document generated from route metadata, with Zod schemas converted automatically." />
-  <Card icon={<Folder />} title="Static file serving" href="/docs/http/static-files" description="Serve a built frontend, including single-page app navigation fallback, from one route handler." />
-  <Card icon={<Radio />} title="WebSockets" href="/docs/http/websockets" description="Upgrade a connection inside a normal route handler, no separate WebSocket layer to learn." />
-  <Card icon={<Globe />} title="Adapter-friendly dispatch" href="/docs/http/dispatch-and-lifecycle" description="app.dispatch is a plain Request to Response function, unchanged across Deno, Bun, and Cloudflare Workers." />
-  <Card icon={<Boxes />} title="Resource composition" href="/docs/http/resource-composition" description="Shared resources flow in through install config, with an explicit rule for who closes what." />
-  <Card icon={<Activity />} title="Hooks" href="/docs/http/hooks" description="Observe every request after it finishes, without ever touching the native Response body." />
-  <Card icon={<Route />} title="Routers" href="/docs/http/routers" description="Reusable route collections, written once and mounted into one or more plugins." />
-</Cards>
+Install HTTP with `deno add jsr:@codexa/http`. Save this example as `main.ts`:
 
-```ts
-import { createApp } from '@codexa/core/http';
+```ts title="main.ts"
+import { createApp, definePlugin } from '@codexa/http';
 
-const app = createApp('orders-api');
+const healthPlugin = definePlugin({
+  name: 'health',
+  setup(scope) {
+    scope.route({
+      method: 'GET',
+      path: '/health',
+      handler: (ctx) => ctx.json({ ok: true }),
+    });
+  },
+});
+
+const app = createApp('health-api').install(healthPlugin);
+await app.boot();
+Deno.serve({ port: 8000 }, app.dispatch);
 ```
 
-The name passed to `createApp` is optional. Use it to tell multiple apps apart in logs, in a process that runs more than one.
+Run `deno run --allow-net main.ts`. A request to `http://localhost:8000/health` returns `{"ok":true}`.
+
+Plugin `setup` runs during `install`. Boot runs asynchronous startup work and compiles the route matcher. Dispatch also boots the app automatically on its first request if you have not booted it explicitly.
+
+## How JetRouter powers HTTP
+
+Codexa HTTP 2.2.0 depends on [JetRouter from npm](https://www.npmjs.com/package/jetrouter) with the range `^0.2.0`. JetRouter matches the HTTP method and URL pathname. Codexa then selects a route version, runs middleware, and calls the handler.
+
+<Mermaid chart={`flowchart LR
+  A["Plugin routes<br/>compiled at boot"] -.-> C
+  B["Runtime request"] -->|app.dispatch| C["JetRouter<br/>method + path"]
+  C -->|Match| D["Codexa<br/>Version selection<br/>Middleware + handler"]
+  C -->|No match| E["Not-found handler"]
+  D --> F["Request hooks<br/>then response"]
+  E --> F
+  classDef engine fill:#ecfdf5,stroke:#059669,color:#064e3b
+  class C engine
+`} />
+
+The diagram shows the main request flow. Version selection can also return not found. Middleware can return early, and exceptions use the app's exception handler. Hooks run before dispatch returns.
+
+JetRouter does not start the server. Codexa owns plugins, services, middleware, hooks, and version selection. Runtime tag controls rebuild the matcher when the enabled route set changes.
+
+## Choose a guide
+
+| Task | Guide |
+| --- | --- |
+| Group routes, middleware, and services | [Plugins](/docs/http/plugins) |
+| Share typed configuration and services | [Typed config and services](/docs/http/typed-config-and-services) |
+| Read requests and return responses | [Request context](/docs/http/request-context) and [Response helpers](/docs/http/response-helpers) |
+| Validate or intercept requests | [Middleware](/docs/http/middleware) |
+| Reuse a collection of routes | [Routers](/docs/http/routers) |
+| Select routes through a version header | [Versioned routes](/docs/http/versioned-routes) |
+| Record request results and clean up resources | [Hooks](/docs/http/hooks) |
+| Query or enable routes by tag | [Inspection and tags](/docs/http/inspection-and-tags) |
+| Connect a runtime server and manage shutdown | [Dispatch and lifecycle](/docs/http/dispatch-and-lifecycle) |
+| Share resources between plugins | [Resource composition](/docs/http/resource-composition) |
+| Serve files or upgrade a connection | [Static files](/docs/http/static-files) and [WebSockets](/docs/http/websockets) |
+| Generate API documentation | [OpenAPI](/docs/openapi/generating-documents) |
 
 ## Installing plugins
 
-`install` accepts a plugin and, if the plugin declares a config type, a matching config value as the second argument.
+`install(plugin, config)` registers a plugin and its optional configuration. Each plugin name must be unique, and dependencies must be installed first. Plugin setup must be synchronous.
 
-```ts
-import { ordersPlugin } from './plugins/orders.ts';
-import { paymentsPlugin } from './plugins/payments.ts';
+See [Plugins](/docs/http/plugins#installing-more-than-one-plugin) for a complete dependency example.
 
-const app = createApp('orders-api')
-  .install(ordersPlugin)
-  .install(paymentsPlugin, { provider: 'stripe' });
-```
-
-`install` enforces a handful of rules around naming, install order, and `dependsOn`, all checked immediately rather than deferred to boot time, covered in full on the [Plugins](/docs/http/plugins#installing-more-than-one-plugin) page. The short version: a plugin name is unique, dependencies must already be installed before the plugin that needs them, and `setup(scope, config)` must run synchronously, never `async`.
+The name passed to `createApp` is optional. The current release validates it but does not expose it or include it in framework logs.
 
 ## Starting and stopping
 
-```ts
-await app.boot();
+- `boot()` completes startup before traffic arrives.
+- `dispatch` accepts a `Request` and returns a promise for a `Response`.
+- `shutdown()` runs cleanup hooks and stops the app from accepting new work.
+- `whenStopped()` waits for shutdown to finish.
 
-Deno.serve(app.dispatch);
-
-// later, during shutdown
-await app.shutdown();
-await app.whenStopped();
-```
-
-- `boot()` runs any async setup you passed it, compiles the route table, and moves the app into the `ready` phase. Calling it more than once is safe, since it returns the same result every time.
-- `dispatch` is the request handler. It boots the app automatically on its first call if nothing has booted it yet.
-- `shutdown()` runs every registered shutdown hook and stops the app from accepting new work.
-- `whenStopped()` resolves once shutdown has fully finished. Use it when something other than your own code triggers `shutdown()`, such as a process signal handler, and your entry point needs to wait for cleanup before the process exits.
-
-The full request handling path, including how a route is matched and how hooks fire around it, is covered in [Dispatch & Lifecycle](/docs/http/dispatch-and-lifecycle).
+Codexa does not own the runtime server. Stop and drain that server before closing resources used by handlers. See [Dispatch and lifecycle](/docs/http/dispatch-and-lifecycle#shut-down-the-server-and-app) for the shutdown sequence.
 
 ## Reading the app back
 
-A handful of read only methods let you check what is installed, without touching the request path.
+These methods inspect registration and lifecycle state:
 
 ```ts
-app.hasPlugin('orders');
+app.hasPlugin('health');
 app.hasService('orders', 'createOrder');
 app.installedPlugins();
 app.getPhase();
 app.size;
 ```
 
-`getPhase()` returns one of `idle`, `booting`, `ready`, `shutting_down`, or `stopped`, useful for guarding an async installer function against running after shutdown has already started. `size` returns the number of routes currently registered.
-
-## What else an app exposes
-
-Beyond `install`, `boot`, `dispatch`, and `shutdown`, the app carries the same [response helpers](/docs/http/response-helpers) available on `ctx`, service access through [`getService` and `getServices`](/docs/http/typed-config-and-services), tag based [inspection](/docs/http/inspection-and-tags), and app level [hooks](/docs/http/hooks).
-
-<Cards>
-  <Card title="Plugins" href="/docs/http/plugins" description="What a plugin owns, and how setup(scope, config) works." />
-  <Card title="Dispatch & Lifecycle" href="/docs/http/dispatch-and-lifecycle" description="How a request is matched, executed, and turned into a response." />
-</Cards>
+`getPhase()` returns `idle`, `booting`, `ready`, `shutting_down`, or `stopped`. `size` is the number of registered routes. Use [inspection](/docs/http/inspection-and-tags) when you need route metadata or filtering.

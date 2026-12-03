@@ -1,188 +1,146 @@
 ---
-title: "Dispatch & Lifecycle"
-description: "The exact path a request takes through dispatch, the five lifecycle phases an app moves through, and how to run async setup safely."
+title: "Dispatch and Lifecycle"
+description: "Start an HTTP app, handle requests, customize errors, and coordinate shutdown."
 ---
 
-import { Step, Steps } from 'fumadocs-ui/components/steps';
+`app.dispatch` is a bound `(request: Request) => Promise<Response>` function. Pass it directly to a Fetch-compatible server, or invoke it without a server in a test.
 
-`dispatch` is the one function every runtime hands a request to. It is useful well beyond serving real traffic, tests, background jobs, and serverless adapters can all call it directly.
+## Boot before serving traffic
 
-```ts
-const app = createApp('api').install(healthPlugin);
+Install `@codexa/http` first. Save this example as `main.ts`:
 
+```ts title="main.ts"
+import { createApp, definePlugin } from '@codexa/http';
+
+const healthPlugin = definePlugin({
+  name: 'health',
+  setup(scope) {
+    scope.route({
+      method: 'GET',
+      path: '/health',
+      handler: (ctx) => ctx.json({ ok: true }),
+    });
+  },
+});
+
+const app = createApp().install(healthPlugin);
 await app.boot();
 
-const response = await app.dispatch(
-  new Request('http://local.test/health'),
-);
-
-console.log(response.status);
+const response = await app.dispatch(new Request('http://localhost/health'));
+console.log(response.status, await response.json());
 ```
 
-## What happens on every call
+Run `deno run main.ts`. It prints status `200` and the health payload without opening a port.
 
-<Steps>
+Plugin setup runs during `install`. Explicit boot lets startup failures surface before traffic arrives. Without it, the first dispatch boots the app automatically.
 
-<Step>
+## Lifecycle phases
 
-### Boot, if needed
+`app.getPhase()` returns `idle`, `booting`, `ready`, `shutting_down`, or `stopped`.
 
-If the app has not been committed yet, `dispatch` calls `boot()` for you. The first request to a never-booted app pays the boot cost, every request after that does not.
+- `boot()` moves an idle app through booting to ready.
+- Concurrent boot calls share the boot operation. Boot on a ready app returns the app.
+- Boot failure moves the app to stopped and rejects. A stopped app cannot boot again.
+- `shutdown()` runs registered cleanup hooks and reaches stopped. Repeated shutdown calls are safe.
+- `whenStopped()` resolves when the app reaches stopped, including after a boot failure.
 
-</Step>
+Register plugins, hooks, and error handlers before the route table is committed. Runtime [tag controls](/docs/http/inspection-and-tags) can change enabled routes afterward.
 
-<Step>
+## Run asynchronous startup work
 
-### Shutdown check
-
-If the app is `shutting_down` or `stopped`, `dispatch` immediately returns `503 Service Unavailable` without attempting to match a route.
-
-</Step>
-
-<Step>
-
-### Method check
-
-The request method is checked against the methods Codexa Core understands, `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `OPTIONS`, and `HEAD`. Anything else returns `501 Not Implemented`.
-
-</Step>
-
-<Step>
-
-### Route matching
-
-JetRouter matches the request method and URL pathname against the compiled route table. Query strings do not participate in route matching, and captured parameter values remain URL-encoded. No match, or a match against a disabled route, calls your [`onNotFound`](#not-found-and-exceptions) handler.
-
-Matching is case-sensitive and ignores exactly one trailing slash. For a registered `/users` route, `/users` and `/users/` match; `/users//` and `/users///` do not match and use `onNotFound` instead.
-
-</Step>
-
-<Step>
-
-### Middleware, then the handler
-
-Matching [middleware](/docs/http/middleware) runs in priority order, followed by the route handler, unless a middleware already returned a response or threw.
-
-</Step>
-
-<Step>
-
-### Hooks fire
-
-[Hooks](/docs/http/hooks) fire based on the final response status, or on a thrown error.
-
-</Step>
-
-</Steps>
-
-## The five phases
+The optional callback to `boot` is awaited once before the matcher compiles:
 
 ```ts
-type LifeCyclePhase = 'idle' | 'booting' | 'ready' | 'shutting_down' | 'stopped';
-```
+const startup = { ready: false };
 
-An app starts `idle`. `boot()` moves it through `booting` to `ready`. `shutdown()` moves it through `shutting_down` to `stopped`. `app.getPhase()` reads the current phase at any time, which is useful for a guard that must not act on an app that has already started shutting down.
-
-```ts
-if (app.getPhase() === 'shutting_down' || app.getPhase() === 'stopped') {
-  throw new Error('Cannot install a plugin after shutdown has started.');
-}
-```
-
-This exact check is what a plugin installer function should run before doing expensive setup work, such as opening a database connection, only to install into an app that is already on its way down.
-
-## Running async setup safely
-
-A plugin's own `setup(scope, config)` must be synchronous, covered in [Plugins](/docs/http/plugins). Two patterns handle the async work that a real plugin usually needs.
-
-**Pass `boot()` a setup function.** It runs once, awaited, before the route table compiles.
-
-```ts
 await app.boot(async () => {
-  await connectToDatabase();
+  startup.ready = true;
 });
 ```
 
-**Or initialize resources before installing, and install a function instead of a constant.** This is the shape a plugin with real external dependencies, such as a database or Redis connection, tends to grow into.
+Use this form on an app that has not already booted. Later boot calls do not rerun callbacks. A plugin's own `setup` must stay synchronous. For resources that need cleanup if installation fails, use the [installer pattern](/docs/http/resource-composition#let-an-installer-own-a-resource).
+
+## Request handling
+
+After boot, dispatch checks lifecycle state and HTTP method, matches the path, selects a version, runs middleware, and calls the route handler.
+
+Supported methods are `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `OPTIONS`, and `HEAD`. An unsupported method returns `501`. Register `HEAD` and `OPTIONS` routes explicitly when needed.
+
+Matching is case-sensitive and uses the URL pathname. Query strings are excluded, and captured parameters remain URL-encoded. A registered `/users` matches `/users` and `/users/`. It does not match `/users//`.
+
+Missing, disabled, or unmatched versioned routes call `onNotFound`. Middleware can return a response to stop execution or throw to reach `onException`. Request hooks are awaited before dispatch returns.
+
+A committed app in shutting_down or stopped returns `503`. If shutdown happened before a successful boot, dispatch attempts boot and rejects because the app is stopped. Boot errors occur outside the request exception handler.
+
+## Customize errors
+
+Register these handlers before boot:
 
 ```ts
-export async function installOrdersPlugin(
-  app: ICodexaHttp,
-  config: OrdersPluginConfig,
-) {
-  const database = await connectToDatabase(config.databaseUrl);
+app.onNotFound((request) => Response.json({
+  error: 'Not found',
+  path: new URL(request.url).pathname,
+}, { status: 404 }));
 
-  try {
-    const plugin = definePlugin({
-      name: 'orders',
-      setup(scope) {
-        scope.route({
-          method: 'GET',
-          path: '/orders/:id',
-          handler: async (ctx) => {
-            const order = await database.orders.findById(ctx.params.id);
-            return ctx.json(order);
-          },
-        });
-        scope.onShutdown(() => database.close());
-      },
-    });
-    return app.install(plugin, config);
-  } catch (error) {
-    await database.close();
-    throw error;
-  }
+app.onException((error) => {
+  console.error(error);
+  return Response.json({ error: 'Internal server error' }, { status: 500 });
+});
+```
+
+The defaults are plain text `404 Not Found` and `500 Internal Server Error`. The default exception handler logs the error. If a custom exception handler throws, Codexa logs that failure and returns the default `500` response. Do not return stack traces or secrets to clients.
+
+## Runtime adapters
+
+These snippets use the `app` built above:
+
+```ts
+// Deno
+Deno.serve({ port: 8000 }, app.dispatch);
+```
+
+```ts
+// Bun
+Bun.serve({ port: 8000, fetch: app.dispatch });
+```
+
+```ts
+// Cloudflare Workers
+export default { fetch: app.dispatch };
+```
+
+For Node.js, install `@hono/node-server` using your package manager, then use its Fetch adapter:
+
+```ts
+import { serve } from '@hono/node-server';
+
+serve({ fetch: app.dispatch, port: 8000 });
+```
+
+These adapters serve the same dispatcher. Filesystem helpers and WebSocket upgrades have separate runtime requirements.
+
+## Shut down the server and app
+
+Codexa does not own the runtime server or automatically drain in-flight requests. Stop accepting traffic and drain the server before closing resources that handlers use.
+
+For a Deno server:
+
+```ts
+const server = Deno.serve({ port: 8000 }, app.dispatch);
+let stopping: Promise<void> | undefined;
+
+function stop(): Promise<void> {
+  stopping ??= (async () => {
+    try {
+      await server.shutdown();
+    } finally {
+      await app.shutdown();
+    }
+  })();
+  return stopping;
 }
+
+Deno.addSignalListener('SIGINT', () => { void stop(); });
 ```
 
-`setup` itself stays synchronous, since everything async happened before `definePlugin` was even called, and the plugin closes only the resource it opened, in its own `onShutdown` hook. This pattern is covered in more depth in [Resource Composition](/docs/http/resource-composition).
-
-## Not found and exceptions
-
-Two handlers customize what a request that did not succeed looks like. Both must be registered before boot, and both have working defaults if you never set them.
-
-```ts
-app.onNotFound((request) => {
-  const url = new URL(request.url);
-  return Response.json({ error: 'Not Found', path: url.pathname }, { status: 404 });
-});
-
-app.onException((error, request) => {
-  if (error instanceof MyAppError) {
-    return Response.json({ error: error.message }, { status: error.status });
-  }
-  return Response.json({ error: 'Internal Server Error' }, { status: 500 });
-});
-```
-
-Without `onNotFound`, a plain `404 Not Found` text response is returned. Without `onException`, a plain `500 Internal Server Error` text response is returned, and the error is still logged.
-
-## Shutting down
-
-```ts
-Deno.addSignalListener('SIGINT', async () => {
-  await app.shutdown();
-  await app.whenStopped();
-  Deno.exit(0);
-});
-```
-
-`shutdown()` runs every registered `onShutdown` hook, app level and plugin level, and stops the app from accepting new work. It is safe to call more than once, later calls resolve to the same result. `whenStopped()` resolves once that process has fully finished, which matters when something other than your own code, such as a signal handler, initiated shutdown and your entry point needs to wait before the process exits.
-
-If your entry point opened a resource before `createApp` was even called, such as a database connection shared across several plugins, close it alongside `app.shutdown()` rather than after it. Running them together with `Promise.allSettled` means a slow plugin shutdown hook does not delay closing the connection, and a failure in one does not hide a failure in the other.
-
-```ts
-async function shutdown(): Promise<void> {
-  await Promise.allSettled([
-    app.shutdown(),
-    database.disconnect(),
-  ]);
-}
-```
-
-See [Resource Composition](/docs/http/resource-composition) for who should own closing a resource in the first place.
-
-<Cards>
-  <Card title="Hooks" href="/docs/http/hooks" description="Exactly when onSuccess and onError fire around a request." />
-  <Card title="Resource Composition" href="/docs/http/resource-composition" description="Passing shared resources into a plugin, and who is responsible for closing them." />
-</Cards>
+Shutdown hooks run sequentially, app hooks before plugin hooks. Hook failures are logged and do not prevent later hooks from running. Use `await app.whenStopped()` when another part of your application initiates shutdown and your code needs to wait for completion.

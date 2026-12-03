@@ -1,40 +1,32 @@
 ---
 title: "Introduction"
-description: "A modular, plugin-first toolkit for building Deno backends, with an HTTP layer that also runs on Bun, Cloudflare Workers, and Node.js."
+description: "Choose Codexa packages for HTTP, backend utilities, events, OpenAPI, and client generation."
 icon: "BookOpen"
 ---
 
-import { Tab, Tabs } from 'fumadocs-ui/components/tabs';
-import { Braces, Database, Package, Server, Settings } from 'lucide-react';
+Codexa is a set of separately released TypeScript packages. Start with `@codexa/http` for an HTTP application, then add other packages when you need their features. Installing Core is not required to use HTTP.
 
-Codexa Core targets Deno as its primary runtime, but keeps its HTTP layer runtime neutral by design. Every request handler is a plain function that accepts a standard `Request` and returns a standard `Response`. This is what lets the same application run on Bun and Cloudflare Workers unchanged, and on Node.js with a small Fetch API adapter.
+## Choose a package
 
-Instead of one large bundle, the framework ships as small, focused packages. A project imports only the parts it needs:
+These releases were checked against [the Codexa scope on JSR](https://jsr.io/@codexa) on December 1, 2026. Each package has its own version.
 
-- An HTTP layer powered by JetRouter
-- An OpenAPI 3.1 generator
-- A typed frontend SDK generator powered by OpenAPI route metadata
-- Environment and database configuration
-- An event bus
-- A key value store
-- A cache
-- A storage manager for local disk, S3, Cloudinary, and ImageKit
-- A command line tool, installed and used separately, for pulling plugin source from a Git repository
+| Package | Release | Purpose |
+| --- | --- | --- |
+| [`@codexa/http`](https://jsr.io/@codexa/http) | `2.2.0` | Routing, plugins, middleware, services, and Fetch dispatch |
+| [`@codexa/core`](https://jsr.io/@codexa/core) | `2.1.0` | Configuration, stores, caching, storage, logging, and utilities |
+| [`@codexa/bus`](https://jsr.io/@codexa/bus) | `1.1.0` | Local events and optional Redis Pub/Sub |
+| [`@codexa/openapi`](https://jsr.io/@codexa/openapi) | `1.2.1` | OpenAPI generation from HTTP route metadata |
+| [`@codexa/sdk`](https://jsr.io/@codexa/sdk) | `1.2.1` | Typed Fetch client generation from OpenAPI documents |
+| [`@codexa/cli`](https://jsr.io/@codexa/cli) | `1.2.1` | Plugin source installation and SDK commands |
 
-<Cards>
-  <Card icon={<Server />} title="HTTP" href="/docs/http/overview" description="The plugin-first request layer this whole toolkit is built around." />
-  <Card icon={<Braces />} title="OpenAPI" href="/docs/openapi/generating-documents" description="Generate a real OpenAPI 3.1 document from route metadata." />
-  <Card icon={<Package />} title="SDK" href="/docs/sdk/overview" description="Generate a versioned, typed frontend package from documented routes." />
-  <Card icon={<Settings />} title="Configuration" href="/docs/configuration/environment-variables" description="Typed environment variables, MongoDB, Redis, and storage config." />
-  <Card icon={<Database />} title="Store" href="/docs/store/overview" description="Memory, Redis, or Deno KV, behind one key value interface." />
-</Cards>
+## Start with HTTP
 
-## Plugin first
+An HTTP plugin groups routes and can register middleware, lifecycle hooks, and services. Install plugins into an app, then pass `app.dispatch` to a server.
 
-Every capability in Codexa Core, from a single health check route to a full authentication system, is built as a plugin. A plugin owns its routes, middleware, version header, and lifecycle hooks. It exposes services to other plugins only when it explicitly chooses to.
+Install HTTP with `deno add jsr:@codexa/http`. Save this Deno example as `main.ts`:
 
-```ts
-import { createApp, definePlugin } from '@codexa/core/http';
+```ts title="main.ts"
+import { createApp, definePlugin } from '@codexa/http';
 
 const healthPlugin = definePlugin({
   name: 'health',
@@ -43,101 +35,60 @@ const healthPlugin = definePlugin({
       method: 'GET',
       path: '/health',
       handler: (ctx) => ctx.json({ ok: true }),
-      options: { name: 'health.check', tags: ['public', 'health'] },
     });
   },
 });
 
 const app = createApp('api').install(healthPlugin);
-
-Deno.serve(app.dispatch);
+await app.boot();
+Deno.serve({ port: 8000 }, app.dispatch);
 ```
 
-Another plugin can only reach `health` if it lists `health` in `dependsOn`, and only through whatever `health` exposes with `exposeService`. This ownership model keeps a large application predictable as more plugins are added.
+Run `deno run --allow-net main.ts`. A request to `http://localhost:8000/health` returns `{"ok":true}`.
 
-<Callout type="info">
-  See [Plugins](/docs/http/plugins) for the full plugin shape, and [Typed Config & Services](/docs/http/typed-config-and-services) for how one plugin exposes a typed service to another.
-</Callout>
+## Runtime support
 
-## Runs wherever the Fetch API runs
+HTTP routing, middleware, services, response helpers, and dispatch use Web APIs. Dispatch accepts a `Request` and returns a `Promise<Response>`. Use it on Deno, Bun, Cloudflare Workers, or Node.js with a Fetch adapter.
 
-This portability comes from `app.dispatch`, the single function every runtime hands a request to. Pass it directly to whichever server or platform you deploy to.
+Runtime-specific helpers still require their runtime. In HTTP 2.2.0, [`serveStatic`](/docs/http/static-files) uses Deno filesystem APIs. [WebSocket upgrades](/docs/http/websockets) also use runtime-specific APIs.
 
-<Tabs items={['Deno', 'Bun', 'Cloudflare Workers', 'Node.js']}>
+Do not infer that the other packages are fully independent of Deno. Core includes Deno environment, filesystem, and KV operations. The CLI and SDK package-writing workflows use Deno and subprocesses. A generated SDK uses Fetch at runtime.
 
-<Tab value="Deno">
+## Core subpath imports
 
-```ts
-Deno.serve(app.dispatch);
-```
-
-</Tab>
-
-<Tab value="Bun">
-
-```ts
-Bun.serve({ port: 3000, fetch: app.dispatch });
-```
-
-</Tab>
-
-<Tab value="Cloudflare Workers">
-
-```ts
-export default { fetch: app.dispatch };
-```
-
-</Tab>
-
-<Tab value="Node.js">
-
-Node does not accept a `fetch` handler directly, so a small Fetch API adapter such as `@hono/node-server` bridges the two.
-
-```ts
-import { serve } from '@hono/node-server';
-
-serve({ fetch: app.dispatch, port: 3000 });
-```
-
-</Tab>
-
-</Tabs>
-
-<Callout type="info">
-  `dispatch` also works without a server. Call `await app.dispatch(new Request('http://localhost/health'))` directly inside a test, a background job, or another framework's route handler.
-</Callout>
-
-JSR's own compatibility check confirms this for Node.js, Deno, Bun, and browsers. Cloudflare Workers support is demonstrated in the framework's source, though JSR has not yet run its automated check for that platform.
-
-## Subpath imports
-
-Each capability below is its own subpath, so a project that only needs the HTTP layer never loads the MongoDB driver or the Redis client.
+Core 2.1.0 keeps its utilities under focused subpaths. Its root export contains package version and module information, rather than re-exporting these APIs.
 
 | Import | Purpose |
 | --- | --- |
-| `@codexa/core/http` | Plugin first HTTP framework, built on the Fetch API and JetRouter |
-| `@codexa/core/openapi` | OpenAPI 3.1 document generator, built from route metadata |
-| `@codexa/core/sdk` | Frontend SDK generator, built from the same OpenAPI route metadata |
-| `@codexa/core/config` | Environment variables, MongoDB, Redis, and storage configuration |
-| `@codexa/core/bus` | Local or Redis backed event bus |
-| `@codexa/core/store` | Memory, Redis, or Deno KV key value store |
-| `@codexa/core/cache` | Namespaced cache built on top of a store |
-| `@codexa/core/storage` | Local disk, S3, Cloudinary, and ImageKit storage manager |
-| `@codexa/core/providers` | Re-exported third party packages Codexa Core depends on |
-| `@codexa/core/logger` | Structured logger |
-| `@codexa/core/crypto` | ID generation and password hashing |
-| `@codexa/core/hash` | SHA and HMAC helpers |
-| `@codexa/core/device` | User agent parsing |
-| `@codexa/core/ttl` | Duration string parsing, such as turning `'15m'` into seconds |
-| `@codexa/core/response` | Standard response payload builders |
-| `@codexa/core/query` | Query string parsing |
-| `@codexa/core/cli` | The `codexa plugin` and `codexa sdk` commands, for installing plugins and generating SDK packages |
+| `@codexa/core/config` | Environment, MongoDB, Redis, and storage configuration |
+| `@codexa/core/store` | Memory, Redis, and Deno KV stores |
+| `@codexa/core/cache` | Namespaced caching with TTLs and tags |
+| `@codexa/core/storage` | Local, S3, Cloudinary, and ImageKit storage |
+| `@codexa/core/providers` | Third-party dependency namespaces |
+| `@codexa/core/logger` | Structured logging |
+| `@codexa/core/crypto` | Random values, encodings, and password hashing |
+| `@codexa/core/hash` | Digests and HMAC |
+| `@codexa/core/device` | User-agent parsing |
+| `@codexa/core/ttl` | Duration parsing |
+| `@codexa/core/response` | Response payload builders |
+| `@codexa/core/query` | Nested query-string parsing |
 
-## Where the code lives
+## Migrating older imports
 
-Codexa Core is published on JSR as [`@codexa/core`](https://jsr.io/@codexa/core), currently at version 1.0.5 with a JSR score of 100 percent. The source lives on GitHub at [Codexa-by-HQ/codexa-core](https://github.com/Codexa-by-HQ/codexa-core), under the MIT license.
+Replace these former Core subpaths with standalone package names. Update module augmentation declarations as well as imports.
+
+| Former import | Current import |
+| --- | --- |
+| `@codexa/core/http` | `@codexa/http` |
+| `@codexa/core/bus` | `@codexa/bus` |
+| `@codexa/core/openapi` | `@codexa/openapi` |
+| `@codexa/core/sdk` | `@codexa/sdk` |
+| `@codexa/core/cli` | `@codexa/cli` |
+
+Version headers now belong to each versioned scope. Replace a plugin's `versionHeader` field and `scope.version('2')` with `scope.version('2', 'X-Version')`. See [Versioned Routes](/docs/http/versioned-routes) for selection rules.
 
 <Cards>
-  <Card title="Installation" href="/docs/installation" description="Install Codexa Core from JSR, and set up subpath imports for the runtime you use." />
-  <Card title="Quick Start" href="/docs/quick-start" description="Build a small application and run it end to end." />
+  <Card title="Installation" href="/docs/installation" description="Install only the packages your project uses." />
+  <Card title="Quick Start" href="/docs/quick-start" description="Create and run a complete HTTP application." />
+  <Card title="HTTP Overview" href="/docs/http/overview" description="Learn about plugins, dispatch, and lifecycle methods." />
 </Cards>

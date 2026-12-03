@@ -1,6 +1,86 @@
 ---
-title: "Blog App"
-description: "An example product app that consumes the OAuth plugin."
+title: "Blog API Example"
+description: "Build a small public blog API with validated input and in-memory data."
 ---
 
-We will add this soon.
+This example uses `@codexa/http` to list, create, and read blog posts. Use it to learn plugin routes and input validation. Data stays in one process and disappears on restart. The example has no authentication, so run it locally for learning.
+
+## Install HTTP
+
+In a Deno project:
+
+```sh
+deno add jsr:@codexa/http
+```
+
+## Create the application
+
+```ts title="main.ts"
+import { createApp, definePlugin } from '@codexa/http';
+
+type Post = { id: string; title: string; body: string };
+const posts = new Map<string, Post>();
+
+const blogPlugin = definePlugin({
+  name: 'blog',
+  setup(scope) {
+    scope.route({
+      method: 'GET',
+      path: '/posts',
+      handler: (ctx) => ctx.json([...posts.values()]),
+    });
+    scope.route({
+      method: 'GET',
+      path: '/posts/:id',
+      handler: (ctx) => {
+        const post = posts.get(ctx.params.id);
+        return post
+          ? ctx.json(post)
+          : ctx.json({ error: 'Post not found' }, { status: 404 });
+      },
+    });
+    scope.route({
+      method: 'POST',
+      path: '/posts',
+      async handler(ctx) {
+        const input = await ctx.request.json().catch(() => undefined);
+        if (
+          !input ||
+          typeof input.title !== 'string' ||
+          typeof input.body !== 'string' ||
+          !input.title.trim() ||
+          !input.body.trim()
+        ) {
+          return ctx.json({ error: 'title and body are required' }, { status: 400 });
+        }
+        const post = {
+          id: crypto.randomUUID(),
+          title: input.title.trim(),
+          body: input.body.trim(),
+        };
+        posts.set(post.id, post);
+        return ctx.json(post, { status: 201 });
+      },
+    });
+  },
+});
+
+const app = createApp().install(blogPlugin);
+await app.boot();
+Deno.serve({ hostname: '127.0.0.1', port: 8000 }, app.dispatch);
+```
+
+Run `deno run --allow-net=127.0.0.1:8000 main.ts`.
+
+## Send requests
+
+```sh
+curl -X POST http://127.0.0.1:8000/posts -H "Content-Type: application/json" -d '{"title":"First post","body":"Hello from Codexa"}'
+curl http://127.0.0.1:8000/posts
+```
+
+Creation returns `201` and a post containing a generated ID. Listing returns an array with that post. `GET /posts/<returned-id>` returns it, while an unknown ID returns `404`. Malformed JSON or missing fields return `400`.
+
+The curl command uses a POSIX-compatible shell. In PowerShell, use `curl.exe` and the JSON quoting supported by your shell, or send the same request with `Invoke-RestMethod`.
+
+Before deploying a real blog, add persistent storage, author authentication and authorization, input size limits, and safe rendering of user content. See [Middleware](/docs/http/middleware), [Database](/docs/configuration/database), and [OpenAPI](/docs/openapi/generating-documents).

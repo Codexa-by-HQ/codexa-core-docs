@@ -3,7 +3,9 @@ title: "Redis"
 description: "A managed ioredis connection with automatic retries, connection state tracking, and an optional dedicated pub/sub client."
 ---
 
-`createRedisConnection(config)` builds a managed Redis client on top of `ioredis`. Like the MongoDB and Store factories, it is lazy, the connection does not open until you call `.connect()`.
+`createRedisConnection(config)` manages an ioredis client and its connection lifecycle. Use it when a store, cache, or event bus needs Redis. The client connects when you call `connect()`.
+
+Install `@codexa/core` and start a Redis server before using this example. Save it as `redis.ts` and run `deno run --allow-env --allow-net redis.ts`.
 
 ```ts
 import { createRedisConnection } from '@codexa/core/config';
@@ -13,6 +15,8 @@ const redis = createRedisConnection({ url: 'redis://localhost:6379' });
 await redis.connect();
 const client = redis.getClient();
 await client.set('hello', 'world');
+console.log(await client.get('hello')); // world
+await redis.disconnect();
 ```
 
 ## Configuration
@@ -21,13 +25,15 @@ Provide either a full `url`, or the individual `host`/`port`/`password`/`db` fie
 
 ```ts
 // By URL
-createRedisConnection({ url: 'redis://user:pass@host:6379/0' });
+const url = Deno.env.get('REDIS_URL');
+if (!url) throw new Error('REDIS_URL is required.');
+createRedisConnection({ url });
 
 // By individual fields
 createRedisConnection({
   host: 'localhost',
   port: 6379,
-  password: 'secret',
+  password: Deno.env.get('REDIS_PASSWORD'),
   db: 0,
 });
 ```
@@ -51,7 +57,7 @@ await redis.connect();
 
 `connect()` is safe to call more than once. A call while already connected and ready returns the existing client immediately. A call while a connection is still being established returns the same in-flight promise, so two parts of your app calling `connect()` around the same time never open two separate clients.
 
-Retries use a capped backoff: `min(attempt * 500ms, 3000ms)`, up to `maxRetries` attempts before giving up entirely. Every connection event, TCP connect, ready, error, close, reconnecting, is logged through [the logger](/docs/logger) automatically, so connection issues show up in your logs without extra instrumentation.
+Retries wait `min(attempt * 500ms, 3000ms)` between attempts, up to `maxRetries`. Connection, readiness, error, close, and reconnect events are written through [the logger](/docs/logger).
 
 ## Reading the connection back
 
@@ -88,7 +94,7 @@ redis.getClient().publish('orders.created', JSON.stringify({ id: 'o_1' }));
 
 ```ts
 const pluginSubscriber = await redis.createSubscriberClient();
-pluginSubscriber.on('message', (channel, message) => { /* ... */ });
+pluginSubscriber.on('message', (channel, message) => console.log(channel, message));
 await pluginSubscriber.subscribe('billing.invoiced');
 ```
 
@@ -109,10 +115,13 @@ Closes the subscriber (if `enablePubSub` was set) and the main client gracefully
 `getClient()` returns the real `ioredis` client, which is exactly what [`createStore`](/docs/store/overview) and [`createEventBus`](/docs/event-bus/overview) expect for their Redis modes, so one connection can back both.
 
 ```ts
+import { env } from '@codexa/core/config';
 import { createStore } from '@codexa/core/store';
-import { createEventBus } from '@codexa/core/bus';
+import { createEventBus } from '@codexa/bus';
 
-const redis = createRedisConnection({ url: env.get('REDIS_URL')! });
+const redisUrl = env.get('REDIS_URL');
+if (!redisUrl) throw new Error('REDIS_URL is required.');
+const redis = createRedisConnection({ url: redisUrl });
 await redis.connect();
 
 const sessions = await createStore({ mode: 'redis', redisClient: redis.getClient() });

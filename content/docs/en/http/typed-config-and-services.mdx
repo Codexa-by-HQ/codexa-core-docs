@@ -1,103 +1,102 @@
 ---
-title: "Typed Config & Services"
-description: "Give a plugin a typed install config, and expose typed services that only its declared dependents can read."
+title: "Typed Config and Services"
+description: "Give plugins typed configuration and share services with declared dependencies."
 ---
 
-Two module augmentation interfaces make a plugin's config and exposed services visible to TypeScript across your whole project: `IPluginConfigMap` and `IPluginServiceMap`. Both live in `@codexa/core/http`, and both are keyed by plugin name.
+A plugin receives configuration through `app.install(plugin, config)`. Services let it expose selected functions or values to other plugins. Use `IPluginConfigMap` and `IPluginServiceMap` from `@codexa/http` to make those contracts available across your project.
 
-```ts
-declare module '@codexa/core/http' {
+## Declare the contracts
+
+Install `@codexa/http` first. The following blocks form a complete `main.ts` example. The catalog plugin exposes a price lookup. The storefront plugin declares its dependency and uses that lookup.
+
+```ts title="main.ts"
+import { createApp, definePlugin } from '@codexa/http';
+
+declare module '@codexa/http' {
   interface IPluginConfigMap {
-    auth: { issuer: string };
+    catalog: { currency: string };
   }
 
   interface IPluginServiceMap {
-    auth: {
-      verifyToken(token: string): Promise<{ userId: string } | null>;
+    catalog: {
+      getPrice(productId: string): { amount: number; currency: string } | null;
     };
   }
 }
 ```
 
-Once declared, `install(authPlugin, config)` requires a config matching `{ issuer: string }`, and `setup(scope, config)` receives it typed the same way, with no manual generic arguments anywhere.
+Interface keys must match plugin names. Declaring `catalog` configuration makes the second argument to `install(catalogPlugin, config)` required.
 
-## Exposing a service
+## Expose a service
 
-Inside `setup`, call `scope.exposeService(name, implementation)`. The implementation must match the shape declared for that service name in `IPluginServiceMap`.
-
-```ts
-import { definePlugin } from '@codexa/core/http';
-
-export const authPlugin = definePlugin({
-  name: 'auth',
+```ts title="main.ts"
+const catalogPlugin = definePlugin({
+  name: 'catalog',
   setup(scope, config) {
-    scope.exposeService('verifyToken', async (token) => {
-      if (token === '') return null;
-      return { userId: `${config.issuer}:${token}` };
+    scope.exposeService('getPrice', (productId) => {
+      if (productId !== 'notebook') return null;
+      return { amount: 1200, currency: config.currency };
     });
   },
 });
 ```
 
-## Reading a service from another plugin
+Services must be exposed during synchronous setup. Duplicate service names in one plugin throw. The implementation must match the declared service type.
 
-A plugin can only read services from a plugin it declares in `dependsOn`. This is checked at the type level, `getService` only accepts a plugin name that appears in `dependsOn`, and at runtime, calling it for an undeclared dependency throws.
+## Read a dependency's service
 
-```ts
-export const profilePlugin = definePlugin({
-  name: 'profile',
-  dependsOn: ['auth'] as const,
+```ts title="main.ts"
+const storefrontPlugin = definePlugin({
+  name: 'storefront',
+  dependsOn: ['catalog'] as const,
   setup(scope) {
-    const verifyToken = scope.getService('auth', 'verifyToken');
+    const getPrice = scope.getService('catalog', 'getPrice');
 
     scope.route({
       method: 'GET',
-      path: '/me',
-      handler: async (ctx) => {
-        const token = ctx.headers.get('authorization')?.replace('Bearer ', '') ?? '';
-        const session = await verifyToken(token);
-        if (!session) {
-          return ctx.json({ error: 'Unauthorized' }, { status: 401 });
-        }
-        return ctx.json(session);
+      path: '/prices/:productId',
+      handler: (ctx) => {
+        const price = getPrice(ctx.params.productId);
+        return price
+          ? ctx.json(price)
+          : ctx.json({ error: 'Product not found' }, { status: 404 });
       },
-      options: { name: 'profile.me', tags: ['guarded:profile'] },
     });
   },
 });
-```
 
-`getServices('auth')` returns every service `auth` has exposed, typed as the full `IPluginServiceMap['auth']` shape, useful when a plugin depends on several services from the same dependency.
-
-## Checking without throwing
-
-A few methods let a plugin check availability before committing to a call.
-
-```ts
-scope.hasDependency('auth');        // declared in dependsOn, and currently installed
-scope.hasPlugin('auth');            // installed, regardless of dependsOn
-scope.hasService('auth', 'verifyToken'); // declared as a dependency, and the service exists
-scope.getDependencyNames();         // every name listed in this plugin's dependsOn
-```
-
-## Reading services from the app itself
-
-After installation, the root app can also read a plugin's exposed services, without any `dependsOn` restriction, since the app is not a plugin.
-
-```ts
 const app = createApp()
-  .install(authPlugin, { issuer: 'codexa' })
-  .install(profilePlugin);
+  .install(catalogPlugin, { currency: 'USD' })
+  .install(storefrontPlugin);
 
-const authServices = app.getServices('auth');
-const verifyToken = app.getService('auth', 'verifyToken');
+Deno.serve({ port: 8000 }, app.dispatch);
 ```
 
-<Callout type="info">
-  `dependsOn` only controls service access. It does not give a plugin access to another plugin's routes, middleware, or internal state. The only way to share behavior across plugins is through explicitly exposed services.
-</Callout>
+Run `deno run --allow-net main.ts`. `GET /prices/notebook` returns `{"amount":1200,"currency":"USD"}`. Another product ID returns `404`.
 
-<Cards>
-  <Card title="Plugins" href="/docs/http/plugins" description="The full plugin shape, and install order rules." />
-  <Card title="Resource Composition" href="/docs/http/resource-composition" description="Passing shared resources, like a database client, into a plugin through its config." />
-</Cards>
+The dependency must be installed first. Reading a service from an undeclared dependency fails at runtime and is rejected by the typed scope. `scope.getServices('catalog')` returns all services exposed by that dependency.
+
+## Check availability
+
+Inside a plugin's setup:
+
+```ts
+scope.hasDependency('catalog');
+scope.hasPlugin('catalog');
+scope.hasService('catalog', 'getPrice');
+scope.getDependencyNames();
+```
+
+`hasPlugin` checks installation. `hasService` also respects the plugin's declared dependencies. These checks do not grant access to an undeclared dependency.
+
+## Read services from the root app
+
+The root app can read services from its installed plugins without declaring `dependsOn`:
+
+```ts
+const getPrice = app.getService('catalog', 'getPrice');
+console.log(getPrice('notebook'));
+const catalogServices = app.getServices('catalog');
+```
+
+`dependsOn` controls plugin service access. It does not share another plugin's routes, middleware, or private state. See [Resource Composition](/docs/http/resource-composition) for passing already-created resources through configuration.

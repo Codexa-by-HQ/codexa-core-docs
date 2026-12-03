@@ -1,0 +1,72 @@
+---
+title: "Request Context"
+description: "Read request input, prepared data, and matched route metadata inside handlers."
+---
+
+Handlers and middleware receive a context object named `ctx`. It contains the native request, parsed URL information, route parameters, prepared state, and response helpers.
+
+## Read request input
+
+Install `@codexa/http` first. This complete example reads a path parameter and repeated query values without opening a server:
+
+```ts title="context.ts"
+import { createApp, definePlugin } from '@codexa/http';
+
+const app = createApp().install(definePlugin({
+  name: 'products',
+  setup(scope) {
+    scope.route({
+      method: 'GET',
+      path: '/products/:id',
+      handler: (ctx) => ctx.json({
+        id: ctx.params.id,
+        tags: ctx.query.getAll('tag'),
+        routeName: ctx.route.name,
+      }),
+      options: { name: 'products.show' },
+    });
+  },
+}));
+
+const response = await app.dispatch(
+  new Request('http://localhost/products/notebook?tag=paper&tag=office'),
+);
+console.log(await response.json());
+```
+
+Run `deno run context.ts`. The result contains `id: 'notebook'`, both tags, and `routeName: 'products.show'`.
+
+| Field | Value |
+| --- | --- |
+| `request` | Native `Request`, including body-reading methods |
+| `url` | Parsed `URL` |
+| `query` | `URLSearchParams` |
+| `headers` | Native request `Headers` |
+| `params` | Readonly map of captured strings |
+| `state` | Base request data plus plugin middleware values |
+| `locals` | Values exposed by inline route middleware |
+| `route` | Selected route's metadata |
+
+Query values and path parameters are strings. Captured parameters remain URL-encoded. Validate and decode input explicitly when your application requires it. Native request bodies can normally be consumed once, so coordinate body parsing between middleware and handlers.
+
+## Read matched route metadata
+
+`ctx.route` is available to middleware and the handler after route selection. It includes `name`, `method`, `path`, and optional `pluginName`, `version`, `versionHeader`, and `openapi`.
+
+Mounted routes report the full mounted path. A versioned route reports the implementation selected for that request. Routes without OpenAPI metadata have no `route.openapi` value.
+
+```ts
+// Inside a handler or middleware:
+console.log(ctx.route.name, ctx.route.path);
+console.log(ctx.route.openapi?.permission);
+```
+
+Metadata describes a route. It does not enforce validation or authorization. A middleware that reads permission metadata must still verify the caller and enforce those permissions.
+
+Request hooks receive a smaller `event.route` snapshot that omits OpenAPI metadata. See [Hooks](/docs/http/hooks).
+
+## State, locals, and responses
+
+Base state contains `requestId` and `startTime`. Their public types are optional, so code using them should account for an absent value. [Middleware](/docs/http/middleware) explains how to add typed values without assigning directly to state or locals.
+
+Use [Response Helpers](/docs/http/response-helpers) to create the final `Response`. Context has no Express-style response object and no `next()` function.

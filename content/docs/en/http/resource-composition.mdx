@@ -1,188 +1,141 @@
 ---
 title: "Resource Composition"
-description: "Pass shared resources like a database client into a plugin through its install config, and keep resource ownership unambiguous."
+description: "Pass stores, connections, and event buses to plugins and close them in the owning scope."
 ---
 
-A plugin's `setup(scope, config)` has no built-in way to reach a database, a Redis client, or any other shared resource on its own. It receives exactly what you pass as `config` to `install(plugin, config)`, and nothing else. Every dependency a plugin needs is visible right at the call site that installs it, instead of hidden behind an import of a global singleton somewhere else in the codebase.
+Pass shared resources through a plugin's install configuration. The code that creates a resource owns its cleanup. A plugin should close a resource only when it created that resource itself.
 
-This page covers what to pass and who is responsible for closing it. For making that `config` parameter fully typed, so `install` rejects a wrong or missing resource at compile time, see [Typed Config & Services](/docs/http/typed-config-and-services). If the plugin itself came from outside your project, such as the official OAuth plugin, [pulling its source in with the CLI](/docs/cli) is the step before any of this.
+This Deno example uses separate HTTP and Core packages:
 
-```ts
-import { createApp, definePlugin } from '@codexa/core/http';
+```sh
+deno add jsr:@codexa/http jsr:@codexa/core
+```
+
+## Share a store through configuration
+
+```ts title="main.ts"
+import { createApp, definePlugin } from '@codexa/http';
 import { createStore, type StoreInstance } from '@codexa/core/store';
 
-interface NotificationsResources {
-  sessions: StoreInstance;
+interface CatalogResources {
+  products: StoreInstance;
 }
 
-const notificationsPlugin = definePlugin<'notifications', NotificationsResources>({
-  name: 'notifications',
+const catalogPlugin = definePlugin<'catalog', CatalogResources>({
+  name: 'catalog',
   setup(scope, resources) {
     scope.route({
       method: 'GET',
-      path: '/notifications/:userId',
+      path: '/products/:id',
       handler: async (ctx) => {
-        const seen = await resources.sessions.get(ctx.params.userId);
-        return ctx.json({ seen });
+        const product = await resources.products.get(ctx.params.id);
+        return product === null
+          ? ctx.json({ error: 'Product not found' }, { status: 404 })
+          : ctx.json(product);
       },
     });
   },
 });
 
-const sessions = await createStore({ mode: 'memory' });
+const products = await createStore({ mode: 'memory' });
+await products.set('notebook', { id: 'notebook', name: 'Notebook' });
 
-const app = createApp().install(notificationsPlugin, { sessions });
-```
+const app = createApp().install(catalogPlugin, { products });
+app.onShutdown(() => products.close());
 
-## Who closes what
+await app.boot();
+const server = Deno.serve({ port: 8000 }, app.dispatch);
 
-The rule is simple: **a plugin closes only the resources it created itself.** If the app creates a store and hands it to a plugin, the app owns closing it. If a plugin creates its own connection internally, that plugin closes it.
-
-```ts
-const app = createApp().install(notificationsPlugin, { sessions });
-
-app.onShutdown(async () => {
-  await sessions.close(); // the app created it, the app closes it
+Deno.addSignalListener('SIGINT', async () => {
+  await server.shutdown();
+  await app.shutdown();
 });
 ```
 
-This matters because the same store or client is often shared across more than one plugin. A plugin that closed a resource it did not own could break every other plugin still using it.
+Run `deno run --allow-net main.ts`. `GET /products/notebook` returns the stored product. Ctrl+C drains the HTTP server before closing the store through the app's shutdown hook.
 
-## A plugin that owns its own resources
+The same store can be passed to several plugins. Those plugins must not close it themselves. Application shutdown hooks run before plugin shutdown hooks, so a plugin shutdown hook must not depend on a resource already closed by an app hook.
 
-A plugin with real external dependencies, a database connection it opens itself, for example, tends to grow past a single `definePlugin` call into an async function that prepares those resources first, and installs a plugin that closes them.
+## Let an installer own a resource
 
-```ts
-import type { ICodexaHttp } from '@codexa/core/http';
+Asynchronous initialization belongs outside synchronous `setup`. An installer can create a resource, register cleanup, and close it if installation fails.
 
-interface BillingInstallConfig {
-  readonly databaseUrl: string;
-}
+```ts title="install-products.ts"
+import { definePlugin, type ICodexaHttp } from '@codexa/http';
+import { createStore } from '@codexa/core/store';
 
-export async function installBillingPlugin(
-  app: ICodexaHttp,
-  config: BillingInstallConfig,
-) {
+export async function installProducts(app: ICodexaHttp) {
   const phase = app.getPhase();
-  if (phase === 'shutting_down' || phase === 'stopped') {
-    throw new Error('Cannot install the billing plugin after shutdown has started.');
+  if (phase === 'ready' || phase === 'shutting_down' || phase === 'stopped') {
+    throw new Error('Install products before the app is ready.');
   }
 
-  const database = await connectToDatabase(config.databaseUrl);
+  const products = await createStore({
+    mode: 'kv',
+    kvPath: './products.db',
+    fallbackToMemory: false,
+  });
 
   try {
-    const plugin = definePlugin({
-      name: 'billing',
+    return app.install(definePlugin({
+      name: 'products',
       setup(scope) {
         scope.route({
           method: 'GET',
-          path: '/invoices/:id',
-          handler: async (ctx) => {
-            const invoice = await database.invoices.findById(ctx.params.id);
-            return ctx.json(invoice);
-          },
+          path: '/products/:id',
+          handler: async (ctx) => ctx.json(await products.get(ctx.params.id)),
         });
-
-        // The plugin closes exactly what it opened above, nothing more.
-        scope.onShutdown(() => database.close());
+        scope.onShutdown(() => products.close());
       },
-    });
-    return app.install(plugin, config);
+    }));
   } catch (error) {
-    // Installation failed after the connection was already open. Close it,
-    // and surface both failures together if cleanup also fails.
     try {
-      await database.close();
+      await products.close();
     } catch (cleanupError) {
-      throw new AggregateError([error, cleanupError], 'Billing plugin install and cleanup both failed.');
+      throw new AggregateError([error, cleanupError], 'Installation and cleanup failed.');
     }
     throw error;
   }
 }
 ```
 
-Three things make this safe to reuse in a real application, not just in the example above.
+Call and await this installer before serving traffic. Deno KV needs `--unstable-kv` and filesystem permissions. Installation performs its own lifecycle check after initialization, so cleanup is still needed if the app boots or stops while the resource is opening.
 
-- **`getPhase()` is checked first.** Nothing is opened at all if the app is already shutting down, so a slow install cannot race a shutdown that already started.
-- **The connection opens before `definePlugin` is called.** `setup` itself stays synchronous, as [Plugins](/docs/http/plugins) requires, because all the async work already finished by the time it runs.
-- **`app.install` is wrapped in `try`/`catch`.** If installation fails for any reason, the connection that was already opened gets closed instead of leaked, and `AggregateError` keeps both failures visible if the cleanup itself also fails.
+## Initialize independent resources together
 
-```ts
-const app = createApp();
-await installBillingPlugin(app, { databaseUrl: env.get('DATABASE_URL') });
-```
+Use `Promise.allSettled` when a failure must still account for other resources that may finish opening. This function returns a store and a bus, or closes successful resources before throwing.
 
-## Initializing several resources at once
+```ts title="resources.ts"
+import { createEventBus } from '@codexa/bus';
+import { createStore } from '@codexa/core/store';
 
-A plugin that needs more than one independent resource, a store and an event bus, for example, should start both at once rather than one after another, but naively using `Promise.all` for that is riskier than it looks. If the second resource fails while the first is still connecting, `Promise.all` rejects immediately and stops tracking the first one, which may finish opening moments later with nothing left to close it. Use `Promise.allSettled` instead, so every resource is accounted for before deciding whether initialization succeeded.
-
-```ts
-import { createStore, type StoreInstance } from '@codexa/core/store';
-import { createEventBus, type IEventBus } from '@codexa/core/bus';
-
-interface AnalyticsResources {
-  readonly events: IEventBus;
-  readonly sessions: StoreInstance;
-}
-
-async function initializeAnalyticsResources(): Promise<AnalyticsResources> {
-  const results = await Promise.allSettled([
-    (async () => {
-      const bus = createEventBus();
-      await bus.initialize();
-      return bus;
-    })(),
-    createStore({ mode: 'redis', redisClient: sharedRedisClient }),
+export async function initializeResources() {
+  const events = createEventBus();
+  const [busResult, storeResult] = await Promise.allSettled([
+    events.initialize(),
+    createStore({ mode: 'memory' }),
   ]);
 
-  const failures = results.flatMap((r) => r.status === 'rejected' ? [r.reason] : []);
-  if (failures.length > 0) {
-    // Anything that did succeed above is now orphaned. Close what can be closed
-    // before surfacing the failure, the same way a single-resource path would.
-    throw new AggregateError(failures, 'Analytics resource initialization failed.');
+  if (busResult.status === 'fulfilled' && storeResult.status === 'fulfilled') {
+    return { events, products: storeResult.value };
   }
 
-  const [eventsResult, sessionsResult] = results as PromiseFulfilledResult<unknown>[];
-  return {
-    events: eventsResult.value as IEventBus,
-    sessions: sessionsResult.value as StoreInstance,
-  };
+  const failures = [busResult, storeResult].flatMap(
+    (result) => result.status === 'rejected' ? [result.reason] : [],
+  );
+  const cleanup = await Promise.allSettled([
+    events.destroy(),
+    storeResult.status === 'fulfilled'
+      ? storeResult.value.close()
+      : Promise.resolve(),
+  ]);
+  for (const result of cleanup) {
+    if (result.status === 'rejected') failures.push(result.reason);
+  }
+  throw new AggregateError(failures, 'Resource initialization failed.');
 }
 ```
 
-If an installer function like this might run more than once, for example because it is called from a test helper as well as from `main.ts`, cache the promise instead of re-running the work.
+Add `@codexa/bus` before using this example. The app that receives these resources must call `events.destroy()` and `products.close()` during cleanup. Buses do not have a `close()` method.
 
-```ts
-let resourcesPromise: Promise<AnalyticsResources> | undefined;
-
-function getAnalyticsResources(): Promise<AnalyticsResources> {
-  resourcesPromise ??= initializeAnalyticsResources();
-  return resourcesPromise;
-}
-```
-
-Two concurrent calls to `getAnalyticsResources()` now share one initialization, instead of opening two event buses by accident.
-
-## Sharing one resource across several plugins
-
-Nothing prevents the same resource from being passed to more than one plugin's config, which is the normal way to share a database connection or an event bus across a whole app.
-
-```ts
-import { createEventBus } from '@codexa/core/bus';
-
-const events = createEventBus();
-await events.initialize();
-
-const app = createApp()
-  .install(ordersPlugin, { events })
-  .install(notificationsPlugin, { events });
-
-app.onShutdown(async () => {
-  await events.close();
-});
-```
-
-<Cards>
-  <Card title="Dispatch & Lifecycle" href="/docs/http/dispatch-and-lifecycle" description="Where app.boot(setup) and getPhase() fit into startup." />
-  <Card title="Plugins" href="/docs/http/plugins" description="Why setup(scope, config) must stay synchronous." />
-</Cards>
+If concurrent callers must share initialization, cache its promise. Decide whether a rejected promise should be retained or cleared before retrying. See [Event Bus](/docs/event-bus/overview), [Store](/docs/store/overview), and [Dispatch and Lifecycle](/docs/http/dispatch-and-lifecycle) for their cleanup behavior.

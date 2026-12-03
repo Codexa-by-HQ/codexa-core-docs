@@ -1,4 +1,4 @@
-import { NextRequest, NextFetchEvent, NextResponse } from 'next/server';
+import { type NextRequest, type NextFetchEvent, NextResponse } from 'next/server';
 import { isMarkdownPreferred, rewritePath } from 'fumadocs-core/negotiation';
 import { docsContentRoute, docsRoute } from '@/lib/shared';
 import { createI18nMiddleware } from 'fumadocs-core/i18n/middleware';
@@ -37,9 +37,9 @@ export default function proxy(request: NextRequest, event: NextFetchEvent) {
 
 export const config = {
   // Matcher ignoring `/_next/`, `/api/`, Next's own root-level special files
-  // (sitemap.xml, robots.txt), and any static asset under `public/` (by
+  // (sitemap.xml, robots.txt), benchmark downloads, and static assets under `public/` (by
   // extension), none of which should ever get a locale rewrite.
   matcher: [
-    '/((?!api|_next/static|_next/image|favicon.ico|sitemap.xml|robots.txt|.*\\.(?:ico|png|jpe?g|svg|gif|webp|avif|txt|xml|json|css|js|woff2?|ttf|map)$).*)',
+    '/((?!api|benchmarks/|_next/static|_next/image|favicon.ico|sitemap.xml|robots.txt|.*\\.(?:ico|png|jpe?g|svg|gif|webp|avif|txt|xml|json|css|js|woff2?|ttf|map)$).*)',
   ],
 };

@@ -1,17 +1,13 @@
 import type { ReactNode } from "react";
 import type { Metadata } from "next";
-
-// Set NEXT_PUBLIC_SITE_URL once this is deployed, so relative OG image
-// paths and canonical URLs resolve against the real domain instead of
-// falling back to localhost.
-const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? 'http://localhost:3000';
+import { siteUrl } from '@/lib/shared';
 
 const title = {
-    default: 'Codexa Core, Plugin-First Deno Framework',
-    template: '%s | Codexa Core',
+    default: 'Codexa, HTTP and Backend Packages',
+    template: '%s | Codexa',
 };
 
-const description = 'Codexa Core is a modular, plugin-first toolkit for building type-safe Deno backends: HTTP, OpenAPI, MongoDB, Redis, event bus, caching, and storage as small, focused imports.';
+const description = 'Codexa provides separately released packages for HTTP, backend utilities, events, OpenAPI, SDK generation, and CLI workflows.';
 
 export const metadata: Metadata = {
     metadataBase: new URL(siteUrl),
@@ -19,6 +15,9 @@ export const metadata: Metadata = {
     description,
     keywords: [
         'Codexa Core',
+        'Codexa HTTP',
+        'TypeScript HTTP framework',
+        'JetRouter',
         'Deno framework',
         'Deno HTTP framework',
         'plugin-first backend',
@@ -29,15 +28,18 @@ export const metadata: Metadata = {
     authors: [{ name: 'Codexa-by-HQ' }],
     openGraph: {
         type: 'website',
-        siteName: 'Codexa Core',
+        siteName: 'Codexa',
+        url: siteUrl,
         title,
         description,
         locale: 'en_US',
+        images: ['/en/og/docs/image.png'],
     },
     twitter: {
         card: 'summary_large_image',
         title,
         description,
+        images: ['/en/og/docs/image.png'],
     },
     robots: {
         index: true,

@@ -1,86 +1,74 @@
 ---
 title: "Response Builders"
-description: "A consistent success, error, and pagination payload shape, separate from the framework's own ctx.json."
+description: "Return consistent success, error, and pagination payloads."
 ---
 
-`@codexa/core/response` builds the JSON *payload* your API returns in a consistent shape, `{ success, data, meta }` or `{ success, error, meta }`, distinct from [`ctx.json`](/docs/http/response-helpers), which sends the native HTTP `Response`. Most of the time you will not call these directly, `send*` combines both steps.
+`@codexa/core/response` builds response payloads and provides helpers that send them through a context's `json` method. Use these helpers when your API needs a consistent success and error shape. They are separate from HTTP's native [response helpers](/docs/http/response-helpers).
 
-```ts
+## Send a response
+
+Install `@codexa/http` and `@codexa/core`. This complete example handles a request without opening a server:
+
+```ts title="responses.ts"
+import { createApp, definePlugin } from '@codexa/http';
 import { sendOk, sendNotFound } from '@codexa/core/response';
 
-scope.route({
-  method: 'GET',
-  path: '/users/:id',
-  handler: async (ctx) => {
-    const user = await findUser(ctx.params.id);
-    if (!user) return sendNotFound(ctx, 'User not found');
-    return sendOk(ctx, user);
+const users = new Map([['user-1', { id: 'user-1', name: 'Ada' }]]);
+const app = createApp().install(definePlugin({
+  name: 'users',
+  setup(scope) {
+    scope.route({
+      method: 'GET',
+      path: '/users/:id',
+      handler: (ctx) => {
+        const user = users.get(ctx.params.id);
+        return user ? sendOk(ctx, user) : sendNotFound(ctx, 'User not found');
+      },
+    });
   },
-});
+}));
+
+const response = await app.dispatch(new Request('http://localhost/users/user-1'));
+console.log(response.status, await response.json());
 ```
 
-```json
-{ "success": true, "data": { "id": "u1" }, "meta": { "timestamp": "2026-03-05T10:00:00.000Z" } }
-```
+Run `deno run responses.ts`. The status is `200` and the payload contains `success: true`, the user under `data`, and a generated timestamp under `meta.timestamp`. An unknown ID returns `404` and `success: false` with an error message.
 
-## The send* helpers
+## Status helpers
 
-Each wraps a status code and the matching payload shape into one call, taking any object with a `json` method, which `ctx` already satisfies.
+Import the helpers you use from `@codexa/core/response`.
 
-```ts
-sendOk(ctx, data);                          // 200
-sendCreated(ctx, data);                     // 201, message defaults to "Created"
-sendNoContent();                            // 204, no ctx needed, no body
-sendBadRequest(ctx, 'Invalid input');       // 400
-sendUnauthorized(ctx);                      // 401
-sendForbidden(ctx);                         // 403
-sendNotFound(ctx, 'User not found');        // 404
-sendConflict(ctx, 'Email already in use');  // 409
-sendValidationError(ctx, zodError.issues);  // 422
-sendInternalError(ctx);                     // 500
-```
+| Helper | Status |
+| --- | --- |
+| `sendOk(ctx, data?, message?, meta?)` | 200 |
+| `sendCreated(ctx, data?, message?, meta?)` | 201 |
+| `sendNoContent()` | 204 |
+| `sendBadRequest(ctx, error?, errors?, meta?)` | 400 |
+| `sendUnauthorized(ctx, error?, meta?)` | 401 |
+| `sendForbidden(ctx, error?, meta?)` | 403 |
+| `sendNotFound(ctx, error?, meta?)` | 404 |
+| `sendConflict(ctx, error?, meta?)` | 409 |
+| `sendValidationError(ctx, errors, error?, meta?)` | 422 |
+| `sendInternalError(ctx, error?, meta?)` | 500 |
+
+`sendNoContent` returns a bodyless native response and does not require a context. The other helpers require an object with `json(data, init?)`, which an HTTP context provides.
 
 ## Pagination
 
-```ts
-import { sendPaginated, buildPaginationMeta } from '@codexa/core/response';
-
-scope.route({
-  method: 'GET',
-  path: '/orders',
-  handler: async (ctx) => {
-    const page = Number(ctx.query.get('page') ?? 1);
-    const limit = 20;
-    const { rows, total } = await listOrders({ page, limit });
-
-    return sendPaginated(ctx, rows, buildPaginationMeta(page, limit, total));
-  },
-});
-```
-
-```json
-{
-  "success": true,
-  "data": [/* ... */],
-  "pagination": { "page": 1, "limit": 20, "total": 143, "totalPages": 8, "hasNext": true, "hasPrev": false },
-  "meta": { "timestamp": "2026-03-05T10:00:00.000Z" }
-}
-```
-
-`buildPaginationMeta` clamps `page` and `limit` to at least `1`, so an out-of-range query parameter cannot produce a division-by-zero or a negative page count.
-
-## Building a payload without sending it
-
-`createSuccessResponse`, `createErrorResponse`, and `createPaginatedResponse` build the same payload shapes as plain objects, no `Response` involved, useful when a payload needs to be logged, tested, or nested inside something else before it is ever sent.
+`buildPaginationMeta(page, limit, total)` calculates page counts and navigation flags. `sendPaginated(ctx, rows, pagination, message?, meta?)` sends that metadata with a success payload.
 
 ```ts
-import { createSuccessResponse } from '@codexa/core/response';
+import { buildPaginationMeta } from '@codexa/core/response';
 
-const payload = createSuccessResponse(user, 'Profile loaded');
-// { success: true, data: user, message: 'Profile loaded', meta: { timestamp: '...' } }
+console.log(buildPaginationMeta(1, 20, 143));
 ```
 
-<Cards>
-  <Card title="Response Helpers" href="/docs/http/response-helpers" description="ctx.json and the rest of the native Response builders these wrap." />
-  <Card title="Query Parser" href="/docs/utilities/query-parser" description="Parsing the page and limit query parameters used above." />
-</Cards>
+The result contains page `1`, limit `20`, total `143`, totalPages `8`, hasNext `true`, and hasPrev `false`.
+
+The helper clamps page and limit to a minimum of one. It does not reject `NaN`, infinity, or fractional input. Validate query values as finite positive integers before calling it.
+
+## Build an object without sending it
+
+`createSuccessResponse(data?, message?, meta?)`, `createErrorResponse(error, errors?, meta?)`, and `createPaginatedResponse(data, pagination, message?, meta?)` return plain payload objects. Use them when you need the payload before constructing a native response.
+
+`sendSuccess` and `sendError` combine payload creation with a configurable status. Do not include stack traces or sensitive error details in responses sent to clients.

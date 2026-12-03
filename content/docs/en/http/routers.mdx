@@ -3,10 +3,12 @@ title: "Routers"
 description: "Group related routes into a reusable collection, and mount it inside one or more plugins."
 ---
 
-A router is a plain collection of routes with no middleware, no services, and no hooks of its own. Its only purpose is to be written once and mounted wherever it is needed, which keeps a large plugin's `setup` function from growing into one long list of `scope.route()` calls.
+A router groups routes that a plugin can mount together. Use one to split a large plugin into files or reuse routes under several prefixes. Routers do not own middleware, services, or lifecycle hooks.
+
+Install `@codexa/http` before using this example. The exported plugin can be installed in the app from [Quick Start](/docs/quick-start).
 
 ```ts
-import { createRouter, definePlugin } from '@codexa/core/http';
+import { createRouter, definePlugin } from '@codexa/http';
 
 const usersRouter = createRouter('users-router')
   .route({
@@ -19,8 +21,11 @@ const usersRouter = createRouter('users-router')
     method: 'POST',
     path: '/users',
     handler: async (ctx) => {
-      const body = await ctx.request.json();
-      return ctx.json({ id: crypto.randomUUID(), ...body }, { status: 201 });
+      const body = await ctx.request.json().catch(() => undefined);
+      if (!body || typeof body.name !== 'string' || body.name.trim() === '') {
+        return ctx.json({ error: 'name is required' }, { status: 400 });
+      }
+      return ctx.json({ id: crypto.randomUUID(), name: body.name }, { status: 201 });
     },
     options: { name: 'users.create', tags: ['users:create'] },
   });
@@ -33,7 +38,9 @@ export const usersPlugin = definePlugin({
 });
 ```
 
-`createRouter` takes an optional name, used in error messages and in [`inspect()`](/docs/http/inspection-and-tags) output. `.route()` returns the router itself, so calls can be chained the way `usersRouter` chains two of them above.
+`createRouter` takes an optional name for errors and [`inspect()`](/docs/http/inspection-and-tags). Each `.route()` call returns the router so registrations can be chained.
+
+The example returns a sample user without storing it. After mounting, its paths are `/api/users/:id` and `/api/users`.
 
 ## Mounting
 
@@ -48,7 +55,7 @@ A router can be mounted into more than one plugin, or mounted more than once wit
 
 ## Duplicate routes
 
-Mounting rejects a duplicate the same way direct registration does, by comparing method, path, and version together. Mounting the same router twice with the same prefix inside the same plugin throws, because both attempts would register an identical `GET /users/:id`.
+Duplicate detection compares method, path, version, and version header. Mounting the same router twice with the same prefix and version settings throws.
 
 ```ts
 scope.mount('/api', usersRouter);
@@ -57,18 +64,18 @@ scope.mount('/api', usersRouter); // throws: Duplicate mounted route
 
 ## Routers are not plugins
 
-A router only holds routes. It cannot register middleware, expose services, declare `dependsOn`, or receive lifecycle hooks, since those all require a plugin's `scope`, not a router. Once a router has been mounted, its own route list is locked. Calling `.route()` on it afterward throws.
+Register middleware, services, dependencies, and hooks on the plugin's `scope`. Once mounted, a router's route list is locked. Calling `.route()` on that router afterward throws.
 
 <Callout type="info">
-  Reach for a router when several plugins need the exact same set of routes, or when one plugin's routes are naturally grouped and easier to read as their own file. For everything else, registering routes directly with `scope.route()` inside `setup` is simpler.
+  Use `scope.route()` directly when a plugin has only a few routes. Introduce a router when grouping or reuse makes the application easier to follow.
 </Callout>
 
 ## A common pattern: one factory per file
 
-A plugin with many routes often reads better split into one file per domain, each exporting a function that builds and returns a router, rather than one large `setup` function.
+Export a router factory when each caller needs a fresh route collection:
 
 ```ts title="routes/health.route.ts"
-import { createRouter } from '@codexa/core/http';
+import { createRouter } from '@codexa/http';
 
 export function createHealthRouter() {
   return createRouter('orders-health').route({
@@ -81,20 +88,18 @@ export function createHealthRouter() {
 ```
 
 ```ts title="plugin.ts"
-import { definePlugin } from '@codexa/core/http';
+import { definePlugin } from '@codexa/http';
 import { createHealthRouter } from './routes/health.route.ts';
-import { createOrdersRouter } from './routes/orders.route.ts';
 
 export const ordersPlugin = definePlugin({
   name: 'orders',
   setup(scope) {
     scope.mount(createHealthRouter());
-    scope.mount('/api', createOrdersRouter());
   },
 });
 ```
 
-This keeps `setup` itself short and focused on wiring, while each router file stays testable on its own.
+The plugin mounts the returned health route at `/health`.
 
 <Cards>
   <Card title="Versioned Routes" href="/docs/http/versioned-routes" description="Mount a router under a specific API version." />

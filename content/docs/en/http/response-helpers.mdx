@@ -1,9 +1,11 @@
 ---
 title: "Response Helpers"
-description: "Every response-building method available on ctx, exactly what headers each one sets, and when to reach for the plain ones."
+description: "Return JSON, text, HTML, redirects, streams, or native response bodies from Codexa HTTP handlers."
 ---
 
-Every route handler's `ctx` carries a small set of methods for building a `Response`. They exist so common cases, JSON, plain text, HTML, a redirect, do not each require constructing headers by hand.
+Response helpers build a native `Response` with suitable defaults. Return the result from your route handler. Use `json` for an API payload, `text` for plain text, or `send` for another supported response body.
+
+The following snippets run inside a route handler with `ctx`. See [Quick Start](/docs/quick-start) for a complete application.
 
 ```ts
 ctx.json({ ok: true });
@@ -11,11 +13,10 @@ ctx.text('hello');
 ctx.html('<strong>hello</strong>');
 ctx.markdown('# hello');
 ctx.redirect('/login');
-ctx.stream(readableStream);
-ctx.send(formData);
+ctx.send(null, { status: 204 });
 ```
 
-The same helpers are also available directly on the root `app`, for the rare case where you need to build a `Response` outside of a request, such as inside `onNotFound`.
+The same helpers are available on the root `app`, including when building a response in `onNotFound`.
 
 ## json
 
@@ -24,7 +25,7 @@ ctx.json({ id: '1', name: 'Ada' });
 ctx.json({ id: '1' }, { status: 201 });
 ```
 
-Serializes the value with `JSON.stringify` and sets `content-type: application/json; charset=utf-8`, unless your `init.headers` already sets a `content-type`, in which case yours is kept.
+Serializes the value with `JSON.stringify`. The default content type is `application/json; charset=utf-8`. An explicit content type in `init.headers` takes precedence.
 
 ## text
 
@@ -48,7 +49,7 @@ Sets `content-type: text/html; charset=utf-8`. The string is sent as-is, with no
 ctx.markdown('# Release notes\n\n- Fixed a bug');
 ```
 
-Sets `content-type: text/markdown; charset=utf-8`. Useful for an endpoint meant to be read as raw Markdown, such as the [`llms.txt`-style routes](/docs/openapi/serving-and-tooling) a documentation site might serve.
+Sets `content-type: text/markdown; charset=utf-8`. Use it for a raw Markdown document.
 
 ## redirect
 
@@ -57,7 +58,7 @@ ctx.redirect('/login');           // 302 by default
 ctx.redirect('/login', 301);      // permanent redirect
 ```
 
-Sets the `Location` header and returns an empty body. Only `301`, `302`, `307`, and `308` are accepted, any other status throws.
+Sets `Location` and returns an empty body. Only `301`, `302`, `307`, and `308` are accepted. Another status throws.
 
 ## stream
 
@@ -77,7 +78,7 @@ ctx.send(formData);
 ctx.send(null, { status: 204 });
 ```
 
-The most direct helper. It accepts anything a native `Response` body accepts, `BodyInit` or `null`, and applies no defaults at all. Reach for it when none of the other helpers fit, such as returning a `FormData` body or an empty `204 No Content`.
+Accepts a native `BodyInit` or `null` without setting default headers. Use it for `FormData`, bytes, or an empty response. In the example, `formData` is a `FormData` object prepared by your handler.
 
 <Callout type="info">
   Every helper only sets a `content-type` if one is not already present in `init.headers`. Pass your own `content-type` to override any of them, including `json`, `text`, `html`, and `markdown`.

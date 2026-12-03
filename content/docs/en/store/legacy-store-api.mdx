@@ -3,19 +3,21 @@ title: "Legacy Store API"
 description: "The original single default-store API: initializeStore and the store singleton, kept for backward compatibility."
 ---
 
-Before `createStore` and `createStoreRegistry` existed, Codexa Core shipped one application-wide store. That API still works, and still gets maintenance, but new code should prefer [`createStore`](/docs/store/overview) for a plugin-owned instance, or [`createStoreRegistry`](/docs/store/registry) for several named ones.
+The default store API provides one application-wide store. Use it when maintaining an application that already relies on the singleton. Prefer [`createStore`](/docs/store/overview) for an independently owned instance, or [`createStoreRegistry`](/docs/store/registry) for named instances.
 
 ```ts
-import { initializeStore, store } from '@codexa/core/store';
+import { initializeStore, store, closeStore } from '@codexa/core/store';
 
 await initializeStore({ mode: 'memory' });
 await store.set('key', 'value');
 const value = await store.get('key');
+console.log(value);
+await closeStore();
 ```
 
 ## One important difference from createStore
 
-`initializeStore` defaults `closeRedisClientOnClose` to `true`. `createStore` defaults it to `false`. If you inject a Redis client through `initializeStore`, closing the default store also disconnects that client, closing a store built with `createStore` does not. Pass `closeRedisClientOnClose: false` explicitly to `initializeStore` if the Redis client is shared with anything else.
+`initializeStore` defaults `closeRedisClientOnClose` to `true`, while `createStore` defaults it to `false`. Set the option to `false` when injecting a Redis client that other resources share.
 
 ```ts
 await initializeStore({
@@ -37,6 +39,8 @@ The second call is silently ignored once a default store already exists, even wi
 ## Reading the default store
 
 ```ts
+import { getStore, getStoreType, isStoreReady, getStoreStats } from '@codexa/core/store';
+
 getStore();       // the StoreInstance, throws if not initialized
 getStoreType();   // 'memory' | 'redis' | 'kv'
 isStoreReady();   // boolean, safe to call before initializing
@@ -49,7 +53,7 @@ getStoreStats();  // Promise<StoreStats>
 await closeStore();
 ```
 
-Safe to call even if the store was never initialized, or if initialization is still in progress, it waits for that to settle first.
+`closeStore()` is safe before initialization. If initialization is in progress, it waits for that operation to settle.
 
 <Cards>
   <Card title="Overview" href="/docs/store/overview" description="createStore, the three backends, and the atomic operations." />
